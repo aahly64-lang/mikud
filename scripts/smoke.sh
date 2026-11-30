@@ -45,6 +45,8 @@ done
 echo "target app: $TARGET"
 RESULT=skipped
 if [ -n "$TARGET" ]; then
+  # Avoid the target's own first-run notification prompt covering the screen (API 33+).
+  adb shell pm grant $TARGET android.permission.POST_NOTIFICATIONS 2>/dev/null || true
   adb shell am broadcast -n $PKG/com.avi.mikud.debug.DebugControlReceiver --es pkg $TARGET --ei minutes 5
   sleep 4
   adb shell input keyevent KEYCODE_HOME; sleep 2
@@ -53,6 +55,11 @@ if [ -n "$TARGET" ]; then
   adb shell dumpsys activity activities | grep -E "mResumedActivity|topResumedActivity|ResumedActivity" | head -3 | tee smoke/resumed.txt
   shot 05-blocked 1
   ui 05-blocked-ui
+  if ! grep -q "BlockActivity" smoke/resumed.txt; then
+    # A system dialog may still be on top; dismiss it and the blocked app must not come back.
+    adb shell input keyevent KEYCODE_BACK; sleep 5
+    adb shell dumpsys activity activities | grep -E "ResumedActivity" | head -3 | tee smoke/resumed.txt
+  fi
   if grep -q "BlockActivity" smoke/resumed.txt; then RESULT=passed; else RESULT=failed; fi
 fi
 echo "BLOCK TEST: $RESULT" | tee smoke/block-test.txt
