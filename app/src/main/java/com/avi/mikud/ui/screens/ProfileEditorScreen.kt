@@ -58,6 +58,10 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewModelScope
 import com.avi.mikud.R
+import androidx.compose.material.icons.filled.Check
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.saveable.rememberSaveable
 import com.avi.mikud.data.repo.ActionResult
 import com.avi.mikud.data.repo.ControlRepository
 import com.avi.mikud.data.repo.ProfileRepository
@@ -143,7 +147,7 @@ fun ProfileEditorScreen(onBack: () -> Unit, vm: EditorViewModel = hiltViewModel(
     val emojis = listOf("🎯", "💼", "📚", "🌙", "🏃", "👨‍👩‍👧", "🌿", "☀️", "🏖️", "⏳", "🎮", "📵", "🧘", "🚗", "🕍", "💡")
 
     if (picker) AppPickerDialog(vm.apps, stringResource(if (p.mode == ListMode.BLOCKLIST) R.string.choose_blocked else R.string.choose_allowed),
-        p.apps, p.categories, onDismiss = { picker = false }) { a, c -> vm.update { it.copy(apps = a, categories = c) }; picker = false }
+        p.apps, p.categories, showCategories = false, onDismiss = { picker = false }) { a, _ -> vm.update { it.copy(apps = a) }; picker = false }
 
     Scaffold(topBar = {
         ScreenTopBar(stringResource(if (p.id == 0L) R.string.new_profile else R.string.edit_profile), onBack) {
@@ -179,20 +183,39 @@ fun ProfileEditorScreen(onBack: () -> Unit, vm: EditorViewModel = hiltViewModel(
                 }
                 Text(stringResource(if (p.mode == ListMode.BLOCKLIST) R.string.mode_blocklist_hint else R.string.mode_allowlist_hint),
                     style = MaterialTheme.typography.bodySmall, modifier = Modifier.padding(vertical = 6.dp))
-                OutlinedButton({ picker = true }, Modifier.fillMaxWidth()) {
-                    Text(stringResource(if (p.mode == ListMode.BLOCKLIST) R.string.choose_blocked else R.string.choose_allowed))
+                Text(stringResource(R.string.block_by_explain), style = MaterialTheme.typography.bodySmall, modifier = Modifier.padding(bottom = 6.dp))
+                var byTab by rememberSaveable { mutableIntStateOf(if (p.categories.isEmpty() && p.apps.isNotEmpty()) 1 else 0) }
+                androidx.compose.material3.TabRow(selectedTabIndex = byTab) {
+                    androidx.compose.material3.Tab(byTab == 0, { byTab = 0 }, text = { Text(stringResource(R.string.by_category, p.categories.size)) })
+                    androidx.compose.material3.Tab(byTab == 1, { byTab = 1 }, text = { Text(stringResource(R.string.by_app, p.apps.size)) })
                 }
-                FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                    p.categories.forEach { c -> InputChip(true, { vm.update { it.copy(categories = it.categories - c) } }, { Text(categoryEmoji(c) + " " + categoryLabel(c)) },
-                        trailingIcon = { Icon(Icons.Default.Close, null, Modifier.size(16.dp)) }) }
-                }
-                p.apps.take(30).forEach { pkg ->
-                    Row(Modifier.padding(vertical = 2.dp), verticalAlignment = Alignment.CenterVertically) {
-                        AppIcon(vm.apps, pkg, 24.dp); Spacer(Modifier.width(8.dp)); Text(vm.apps.label(pkg), Modifier.weight(1f))
-                        IconButton({ vm.update { it.copy(apps = it.apps - pkg) } }) { Icon(Icons.Default.Close, stringResource(R.string.remove)) }
+                Spacer(Modifier.height(8.dp))
+                if (byTab == 0) {
+                    val installed by vm.apps.apps.collectAsState()
+                    val counts = installed.filter { it.packageName !in vm.apps.protectedPackages }.groupingBy { it.category }.eachCount()
+                    Text(stringResource(R.string.by_category_hint), style = MaterialTheme.typography.bodySmall)
+                    FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        com.avi.mikud.domain.model.AppCategory.entries.forEach { c ->
+                            val on = c in p.categories
+                            androidx.compose.material3.FilterChip(on, { vm.update { it.copy(categories = if (on) it.categories - c else it.categories + c) } },
+                                { Text(categoryEmoji(c) + " " + categoryLabel(c) + (counts[c]?.let { " ($it)" } ?: "")) },
+                                leadingIcon = if (on) ({ Icon(Icons.Default.Check, null, Modifier.size(16.dp)) }) else null)
+                        }
                     }
+                } else {
+                    Text(stringResource(R.string.by_app_hint), style = MaterialTheme.typography.bodySmall)
+                    OutlinedButton({ picker = true }, Modifier.fillMaxWidth().padding(top = 6.dp)) {
+                        Text(stringResource(if (p.mode == ListMode.BLOCKLIST) R.string.choose_blocked else R.string.choose_allowed))
+                    }
+                    if (p.apps.isEmpty()) Text(stringResource(R.string.by_app_empty), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    p.apps.take(30).forEach { pkg ->
+                        Row(Modifier.padding(vertical = 2.dp), verticalAlignment = Alignment.CenterVertically) {
+                            AppIcon(vm.apps, pkg, 24.dp); Spacer(Modifier.width(8.dp)); Text(vm.apps.label(pkg), Modifier.weight(1f))
+                            IconButton({ vm.update { it.copy(apps = it.apps - pkg) } }) { Icon(Icons.Default.Close, stringResource(R.string.remove)) }
+                        }
+                    }
+                    if (p.apps.size > 30) Text("+${p.apps.size - 30}")
                 }
-                if (p.apps.size > 30) Text("+${p.apps.size - 30}")
             }
 
             WebsitesCard(p) { f -> vm.update(f) }

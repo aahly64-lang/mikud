@@ -56,6 +56,7 @@
     <string name="backup_saved">נשמר.</string>
     <string name="backup_title">גיבוי ושחזור</string>
     <string name="block_attempts_today">ניסיונות כניסה היום: %1$d</string>
+    <string name="block_by_explain">אפשר לחסום לפי קטגוריה (כל האפליקציות מאותו סוג, כולל כאלה שיותקנו בהמשך) או לפי אפליקציות בודדות. אפשר גם לשלב בין השניים.</string>
     <string name="block_close">סגור</string>
     <string name="block_close_in">סגור (%1$d)</string>
     <string name="block_during_breaks">חסום גם בהפסקות</string>
@@ -79,8 +80,11 @@
     <string name="blocking_now">חוסם עכשיו</string>
     <string name="break_min">הפסקה (דק\')</string>
     <string name="breathe_hint">נשום עם העיגול</string>
-    <string name="by_app">לפי אפליקציה</string>
-    <string name="by_category">לפי קטגוריה</string>
+    <string name="by_app">לפי אפליקציה (%1$d)</string>
+    <string name="by_app_empty">עוד לא נבחרו אפליקציות.</string>
+    <string name="by_app_hint">בחר אפליקציות מסוימות מהרשימה.</string>
+    <string name="by_category">לפי קטגוריה (%1$d)</string>
+    <string name="by_category_hint">הקש על הקטגוריות שרוצים לכלול. המספר הוא כמה אפליקציות מותקנות יש בה.</string>
     <string name="by_hour">לפי שעה (היום)</string>
     <string name="cancel">ביטול</string>
     <string name="cat_browsers">דפדפנים</string>
@@ -207,6 +211,7 @@
     <string name="help_how_title">איך זה עובד</string>
     <string name="help_limits_title">מגבלות ידועות של אנדרואיד</string>
     <string name="help_tips_title">טיפים לריכוז טוב יותר</string>
+    <string name="home_all_profiles">כל הפרופילים (%1$d)</string>
     <string name="home_blocked_today">ניסיונות שנחסמו היום: %1$d</string>
     <string name="home_blocking_off">שום דבר לא חסום כרגע</string>
     <string name="home_blocking_on">החסימה פעילה</string>
@@ -217,6 +222,10 @@
     <string name="home_manage_quick">ניהול חסימה מיידית</string>
     <string name="home_more_than_yesterday">%1$s יותר מאתמול באותה שעה</string>
     <string name="home_pomodoro">ריכוז</string>
+    <string name="home_profile_blocking">חוסם עכשיו</string>
+    <string name="home_profile_off">כבוי</string>
+    <string name="home_profile_waiting">מופעל</string>
+    <string name="home_profiles_empty">עדיין אין פרופילים. צור אחד, או התחל מתבנית מוכנה:</string>
     <string name="home_quick_active">חסימה מיידית – זמן שנותר:</string>
     <string name="home_quick_block">חסימה מיידית</string>
     <string name="home_screen_time_today">זמן מסך היום</string>

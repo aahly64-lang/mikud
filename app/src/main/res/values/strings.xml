@@ -56,6 +56,7 @@
     <string name="backup_saved">Saved.</string>
     <string name="backup_title">Backup &amp; restore</string>
     <string name="block_attempts_today">Attempts today: %1$d</string>
+    <string name="block_by_explain">You can block by category (every app of that type, including ones you install later) or by individual apps. Both can be combined.</string>
     <string name="block_close">Close</string>
     <string name="block_close_in">Close (%1$d)</string>
     <string name="block_during_breaks">Also block during breaks</string>
@@ -79,8 +80,11 @@
     <string name="blocking_now">Blocking now</string>
     <string name="break_min">Break (min)</string>
     <string name="breathe_hint">Breathe with the circle</string>
-    <string name="by_app">By app</string>
-    <string name="by_category">By category</string>
+    <string name="by_app">By app (%1$d)</string>
+    <string name="by_app_empty">No apps chosen yet.</string>
+    <string name="by_app_hint">Pick specific apps from the list.</string>
+    <string name="by_category">By category (%1$d)</string>
+    <string name="by_category_hint">Tap the categories to include. The number is how many installed apps are in it.</string>
     <string name="by_hour">By hour (today)</string>
     <string name="cancel">Cancel</string>
     <string name="cat_browsers">Browsers</string>
@@ -207,6 +211,7 @@
     <string name="help_how_title">How it works</string>
     <string name="help_limits_title">Known Android limitations</string>
     <string name="help_tips_title">Tips for better focus</string>
+    <string name="home_all_profiles">All profiles (%1$d)</string>
     <string name="home_blocked_today">Blocked attempts today: %1$d</string>
     <string name="home_blocking_off">Nothing is blocked right now</string>
     <string name="home_blocking_on">Blocking is active</string>
@@ -217,6 +222,10 @@
     <string name="home_manage_quick">Manage quick block</string>
     <string name="home_more_than_yesterday">%1$s more than yesterday at this time</string>
     <string name="home_pomodoro">Focus</string>
+    <string name="home_profile_blocking">Blocking now</string>
+    <string name="home_profile_off">Off</string>
+    <string name="home_profile_waiting">Enabled</string>
+    <string name="home_profiles_empty">No profiles yet. Create one, or start from a ready template:</string>
     <string name="home_quick_active">Quick block – time left:</string>
     <string name="home_quick_block">Quick block</string>
     <string name="home_screen_time_today">Screen time today</string>
