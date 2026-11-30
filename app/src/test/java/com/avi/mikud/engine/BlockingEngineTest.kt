@@ -162,6 +162,33 @@ class BlockingEngineTest {
         assertEquals(DecisionType.ALLOW, engine.evaluateUrl("com.android.chrome", "pornhub-research.edu/a", st).type)
     }
 
+    @Test fun adultFilterPagesSearchesAndTlds() {
+        val f = AdultFilter(setOf("sex.com", "xxx"), com.avi.mikud.enforcement.AdultDomains.KEYWORDS, listOf("example.org/health"),
+            com.avi.mikud.enforcement.AdultDomains.PATH_KEYWORDS, blockUnsupportedBrowsers = true)
+        val st = state().copy(adultFilter = f, allBrowsers = setOf("com.odd.browser"), supportedBrowsers = setOf("com.android.chrome"))
+        val b = { u: String -> engine.evaluateUrl("com.android.chrome", u, st).type }
+        // Every page and subdomain of a listed site.
+        assertEquals(DecisionType.BLOCK, b("https://sex.com/real-gay"))
+        assertEquals(DecisionType.BLOCK, b("m.sex.com/videos/123"))
+        // Adult TLD.
+        assertEquals(DecisionType.BLOCK, b("anything.xxx"))
+        // Adult pages / searches on general sites, incl. URL-encoded Hebrew.
+        assertEquals(DecisionType.BLOCK, b("reddit.com/r/gonewild"))
+        assertEquals(DecisionType.BLOCK, b("google.com/search?q=free+porn+videos"))
+        assertEquals(DecisionType.BLOCK, b("google.com/search?q=%D7%A4%D7%95%D7%A8%D7%A0%D7%95"))
+        assertEquals(DecisionType.BLOCK, b("example.com/watch/hot-milf-video"))
+        // Health / education pages stay open.
+        assertEquals(DecisionType.ALLOW, b("en.wikipedia.org/wiki/Sex_education"))
+        assertEquals(DecisionType.ALLOW, b("who.int/health-topics/sexual-health"))
+        assertEquals(DecisionType.ALLOW, b("essex.ac.uk/courses"))
+        assertEquals(DecisionType.ALLOW, b("google.com/search?q=weather"))
+        // Exceptions win.
+        assertEquals(DecisionType.ALLOW, b("example.org/health/nude-sunbathing-risks"))
+        // Unreadable browsers are blocked when asked.
+        assertEquals(DecisionType.BLOCK, engine.evaluateUnsupportedBrowser("com.odd.browser", st).type)
+        assertEquals(DecisionType.ALLOW, engine.evaluateUnsupportedBrowser("com.android.chrome", st).type)
+    }
+
     @Test fun strictRelease() {
         val until = sunday10 + 3_600_000L
         val pin = StrictState(active = true, startedAt = sunday10, until = until, methods = setOf(UnlockMethod.TIMER, UnlockMethod.PIN))

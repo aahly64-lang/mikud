@@ -39,7 +39,10 @@ import java.time.LocalDate
 import javax.inject.Inject
 
 @HiltViewModel
-class BackupViewModel @Inject constructor(private val repo: BackupRepository) : ViewModel() {
+class BackupViewModel @Inject constructor(private val repo: BackupRepository, private val control: com.avi.mikud.data.repo.ControlRepository) : ViewModel() {
+    /** Restoring can switch protections off, so it needs the PIN when one is set. */
+    fun checkPin(pin: String?, done: (com.avi.mikud.data.repo.ActionResult?) -> Unit) = viewModelScope.launch { done(control.pinGate(pin)) }
+    suspend fun hasPin() = control.hasPin()
     fun export(uri: Uri, pw: String, stats: Boolean, done: (String?) -> Unit) = viewModelScope.launch {
         done(runCatching { repo.export(uri, pw, stats) }.exceptionOrNull()?.let { "write" })
     }
@@ -52,6 +55,10 @@ fun BackupScreen(onBack: () -> Unit, vm: BackupViewModel = hiltViewModel()) {
     var password by remember { mutableStateOf("") }
     var stats by remember { mutableStateOf(true) }
     var message by remember { mutableStateOf<String?>(null) }
+    var askPin by remember { mutableStateOf(false) }
+    val scope = androidx.compose.runtime.rememberCoroutineScope()
+    val (handle, resultUi) = com.avi.mikud.ui.components.rememberActionResultHandler()
+    resultUi()
     val okExport = stringResource(R.string.backup_saved)
     val okImport = stringResource(R.string.backup_restored)
     val errMap = mapOf(
@@ -64,6 +71,9 @@ fun BackupScreen(onBack: () -> Unit, vm: BackupViewModel = hiltViewModel()) {
     }
     val importLauncher = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
         if (uri != null) vm.import(uri, password) { e -> message = e?.let { errMap[it] } ?: okImport }
+    }
+    if (askPin) com.avi.mikud.ui.components.PinDialog(stringResource(R.string.enter_current_pin), onDismiss = { askPin = false }) { p ->
+        askPin = false; vm.checkPin(p) { r -> if (r == null) importLauncher.launch(arrayOf("*/*")) else handle(r) }
     }
     val csvLauncher = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("text/csv")) { uri ->
         if (uri != null) vm.csv(uri) { e -> message = e?.let { errMap[it] } ?: okExport }
@@ -80,7 +90,7 @@ fun BackupScreen(onBack: () -> Unit, vm: BackupViewModel = hiltViewModel()) {
             }
             SectionCard(title = stringResource(R.string.backup_import)) {
                 Text(stringResource(R.string.backup_import_warning), style = MaterialTheme.typography.bodySmall)
-                OutlinedButton({ importLauncher.launch(arrayOf("*/*")) }, enabled = password.length >= 6) { Text(stringResource(R.string.backup_import)) }
+                OutlinedButton({ scope.launch { if (vm.hasPin()) askPin = true else importLauncher.launch(arrayOf("*/*")) } }, enabled = password.length >= 6) { Text(stringResource(R.string.backup_import)) }
             }
             SectionCard(title = stringResource(R.string.export_csv)) {
                 Text(stringResource(R.string.export_csv_hint), style = MaterialTheme.typography.bodySmall)

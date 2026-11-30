@@ -19,6 +19,42 @@ object AdultDomains {
         "vporn.com", "anysex.com", "sex.com", "xxx.com", "playboy.com", "metart.com", "hegre.com", "javhd.com",
         "javlibrary.com", "missav.com", "jable.tv", "avgle.com", "hitomi.la", "pururin.to", "f95zone.to",
     )
-    /** Matched against the host only (not the path), to reduce false positives. */
-    val KEYWORDS: List<String> = listOf("porn", "xxx", "hentai", "xvideo", "sexcam", "nsfw")
+    /** Adult top-level domains: anything under them is blocked. */
+    val TLDS: Set<String> = setOf("xxx", "porn", "sex", "adult")
+
+    /** Matched against the host name. */
+    val KEYWORDS: List<String> = listOf("porn", "xxx", "hentai", "xvideo", "sexcam", "nsfw", "pornhub", "xnxx", "redtube", "onlyfans")
+
+    /**
+     * Matched against the decoded page path + search query, after turning punctuation into spaces
+     * (so "/videos/real-gay-porn?q=..." becomes " videos real gay porn q "). Chosen so that health,
+     * education and recovery pages ("sex education", "sexual health") don't match.
+     */
+    val PATH_KEYWORDS: List<String> = listOf(
+        "porn", "xxx", "hentai", "nsfw", "xvideos", "xnxx", "onlyfans", "pornhub", "redtube", "xhamster",
+        " sex video", " sex videos", " sex tube", " sex cam", " sex chat", " sexcam", " camgirl", " cam girl",
+        " nude", " nudes", " naked girl", " naked women", " naked men", " milf", " blowjob", " hardcore sex",
+        " gay sex", " lesbian sex", " anal sex", " erotic", " stripchat", " chaturbate", " rule34", " r34 ",
+        " gonewild", " gone wild", " boobs", " tits ", " pussy", " dick pic", " sexy girl", " hot girls",
+        "פורנו", " סרטי סקס", " סרט סקס", " סקס חינם", " עירום", " עירומות", " ערומות", " ארוטי",
+    )
+
+    @Volatile private var full: Set<String>? = null
+
+    /** The bundled list (~50,000 domains, refreshed at every build) plus the built-in core, loaded once. */
+    fun all(context: android.content.Context): Set<String> {
+        full?.let { return it }
+        synchronized(this) {
+            full?.let { return it }
+            val out = HashSet<String>(65_536)
+            out += DOMAINS; out += TLDS
+            runCatching {
+                context.assets.open("adult_domains.txt.gz").use { raw ->
+                    java.util.zip.GZIPInputStream(raw).bufferedReader().forEachLine { l -> if (l.isNotBlank()) out += l.trim() }
+                }
+            }
+            full = out
+            return out
+        }
+    }
 }

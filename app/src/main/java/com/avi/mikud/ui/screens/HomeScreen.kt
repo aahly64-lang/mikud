@@ -224,6 +224,7 @@ fun HomeScreen(go: (String) -> Unit, vm: HomeViewModel = hiltViewModel()) {
         }
 
         // Strict
+        AdultFilterCard(full = false)
         SectionCard(Modifier.clickable { go(Routes.STRICT) }) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Icon(Icons.Default.Lock, null, tint = if (s.strictActive) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant)

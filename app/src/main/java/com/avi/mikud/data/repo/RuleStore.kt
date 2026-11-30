@@ -44,6 +44,7 @@ data class RulesSnapshot(
  */
 @Singleton
 class RuleStore @Inject constructor(
+    @dagger.hilt.android.qualifiers.ApplicationContext private val context: android.content.Context,
     profiles: ProfileRepository,
     private val store: StateStore,
     private val apps: AppsRepository,
@@ -72,8 +73,12 @@ class RuleStore @Inject constructor(
     private fun adultFilter(s: AppSettings): AdultFilter? {
         if (!s.adultFilter) return null
         val c = adultCache
-        if (c.first?.adultExceptions == s.adultExceptions && c.first?.adultCustomDomains == s.adultCustomDomains && c.first?.adultFilter == true && c.second != null) return c.second
-        val f = AdultFilter(AdultDomains.DOMAINS + s.adultCustomDomains.map { it.trim().lowercase() }.filter { it.isNotEmpty() }, AdultDomains.KEYWORDS, s.adultExceptions)
+        if (c.first?.adultExceptions == s.adultExceptions && c.first?.adultCustomDomains == s.adultCustomDomains &&
+            c.first?.adultBlockUnsupportedBrowsers == s.adultBlockUnsupportedBrowsers && c.first?.adultFilter == true && c.second != null) return c.second
+        val base = AdultDomains.all(context)
+        val custom = s.adultCustomDomains.map { com.avi.mikud.domain.engine.WebRules.normalizeRule(it) }.filter { it.isNotEmpty() }
+        val f = AdultFilter(if (custom.isEmpty()) base else base + custom, AdultDomains.KEYWORDS, s.adultExceptions,
+            AdultDomains.PATH_KEYWORDS, s.adultBlockUnsupportedBrowsers)
         adultCache = s to f
         return f
     }

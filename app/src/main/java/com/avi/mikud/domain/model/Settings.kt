@@ -22,6 +22,7 @@ data class AppSettings(
     val adultFilter: Boolean = false,
     val adultExceptions: List<String> = emptyList(),
     val adultCustomDomains: List<String> = emptyList(),
+    val adultBlockUnsupportedBrowsers: Boolean = false,
     val statsExcluded: Set<String> = emptySet(),
     val trackAppUsage: Boolean = true,
     val trackWebsites: Boolean = true,

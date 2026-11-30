@@ -70,7 +70,8 @@ class StrictViewModel @Inject constructor(
     fun start(s: StrictState) = viewModelScope.launch { control.startStrict(s) }
     fun release(pin: String?, onResult: (ActionResult) -> Unit) = viewModelScope.launch { onResult(control.releaseStrict(pin)) }
     fun cancelRelease() = viewModelScope.launch { control.cancelStrictRelease() }
-    fun setPin(pin: String, onResult: (ActionResult) -> Unit) = viewModelScope.launch { onResult(control.setPin(pin)) }
+    fun setPin(pin: String, current: String?, onResult: (ActionResult) -> Unit) = viewModelScope.launch { onResult(control.setPin(pin, current)) }
+    fun checkPin(pin: String, onResult: (ActionResult?) -> Unit) = viewModelScope.launch { onResult(control.pinGate(pin)) }
 }
 
 @Composable
@@ -157,6 +158,8 @@ private fun SetupStrict(vm: StrictViewModel, hasPin: Boolean, handle: (ActionRes
     var locks by remember { mutableStateOf(StrictLock.entries.toSet()) }
     var confirm by remember { mutableStateOf(false) }
     var setPin by remember { mutableStateOf(false) }
+    var askCurrentPin by remember { mutableStateOf(false) }
+    var currentPin by remember { mutableStateOf<String?>(null) }
 
     SectionCard(title = stringResource(R.string.strict_duration)) {
         DurationChooser(minutes, listOf(60, 240, 480, 1440, 4320, 10080), allowIndefinite = true) { minutes = it }
@@ -169,7 +172,7 @@ private fun SetupStrict(vm: StrictViewModel, hasPin: Boolean, handle: (ActionRes
         }
         if (UnlockMethod.PIN in methods) {
             Text(stringResource(if (hasPin) R.string.pin_is_set else R.string.pin_not_set), style = MaterialTheme.typography.bodySmall)
-            TextButton({ setPin = true }) { Text(stringResource(if (hasPin) R.string.change_pin else R.string.set_pin)) }
+            TextButton({ if (hasPin) askCurrentPin = true else setPin = true }) { Text(stringResource(if (hasPin) R.string.change_pin else R.string.set_pin)) }
             Text(stringResource(R.string.trusted_person_hint), style = MaterialTheme.typography.bodySmall)
         }
     }
@@ -189,5 +192,8 @@ private fun SetupStrict(vm: StrictViewModel, hasPin: Boolean, handle: (ActionRes
                 methods = methods + UnlockMethod.TIMER, locks = locks))
         }) { Text(stringResource(R.string.strict_start)) } },
         dismissButton = { TextButton({ confirm = false }) { Text(stringResource(R.string.cancel)) } })
-    if (setPin) PinDialog(stringResource(R.string.set_pin), onDismiss = { setPin = false }) { pin -> setPin = false; vm.setPin(pin, handle) }
+    if (askCurrentPin) PinDialog(stringResource(R.string.enter_current_pin), onDismiss = { askCurrentPin = false }) { p ->
+        askCurrentPin = false; vm.checkPin(p) { r -> if (r == null) { currentPin = p; setPin = true } else handle(r) }
+    }
+    if (setPin) PinDialog(stringResource(R.string.set_pin), onDismiss = { setPin = false; currentPin = null }) { pin -> setPin = false; vm.setPin(pin, currentPin, handle); currentPin = null }
 }

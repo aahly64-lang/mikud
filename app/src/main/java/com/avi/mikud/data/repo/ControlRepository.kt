@@ -265,10 +265,55 @@ class ControlRepository @Inject constructor(
     }
 
     /** Setting or changing the PIN is not allowed while strict mode protects settings. */
-    suspend fun setPin(pin: String?): ActionResult {
+    /** Null when allowed: no PIN is set, or [pin] is correct. Otherwise the error to show. */
+    suspend fun pinGate(pin: String?): ActionResult? {
+        if (store.pinHash() == null) return null
+        return when (val r = verifyPin(pin ?: "")) {
+            PinResult.OK, PinResult.NO_PIN -> null
+            PinResult.WRONG -> ActionResult.Error("pin_wrong")
+            is PinResult.LOCKED -> ActionResult.Error("pin_locked:${r.until}")
+        }
+    }
+
+    suspend fun hasPin(): Boolean = store.pinHash() != null
+
+    /** Changing or removing an existing PIN needs the current one. */
+    suspend fun setPin(pin: String?, currentPin: String? = null): ActionResult {
         if (engine.guard(Action.CHANGE_PROTECTED_SETTINGS, st()) != null) return lockedResult()
+        pinGate(currentPin)?.let { return it }
         store.setPinHash(pin?.let { PinHasher.hash(it) })
         log("PIN", if (pin == null) "removed" else "set")
+        return ActionResult.Done
+    }
+
+    // ------------------------------------------------------------ adult filter
+
+    /** Turning the filter on is always allowed; turning it off needs the PIN (and is refused in strict mode). */
+    suspend fun setAdultFilter(on: Boolean, pin: String?): ActionResult {
+        val cur = store.settings.first()
+        if (!on && cur.adultFilter) {
+            if (engine.guard(Action.CHANGE_PROTECTED_SETTINGS, st()) != null) return lockedResult()
+            pinGate(pin)?.let { return it }
+        }
+        store.updateSettings { it.copy(adultFilter = on) }
+        log("ADULT_FILTER", if (on) "on" else "off")
+        return ActionResult.Done
+    }
+
+    /** Stricter changes (more blocked domains, fewer exceptions, blocking unknown browsers) need nothing; looser ones need the PIN. */
+    suspend fun setAdultOptions(custom: List<String>, exceptions: List<String>, blockUnsupported: Boolean, pin: String?): ActionResult {
+        val cur = store.settings.first()
+        val norm = { l: List<String> -> l.map { it.trim().lowercase() }.filter { it.isNotEmpty() }.distinct() }
+        val c = norm(custom); val e = norm(exceptions)
+        val looser = !c.containsAll(norm(cur.adultCustomDomains)) || !norm(cur.adultExceptions).containsAll(e) ||
+            (cur.adultBlockUnsupportedBrowsers && !blockUnsupported)
+        if (looser && cur.adultFilter) {
+            if (e.any { it !in norm(cur.adultExceptions) } && engine.guard(Action.ADD_EXCEPTION, st()) != null) return lockedResult()
+            if (engine.guard(Action.CHANGE_PROTECTED_SETTINGS, st()) != null) return lockedResult()
+            pinGate(pin)?.let { return it }
+        }
+        store.updateSettings { it.copy(adultCustomDomains = c, adultExceptions = e, adultBlockUnsupportedBrowsers = blockUnsupported) }
+        log("ADULT_FILTER", "options")
         return ActionResult.Done
     }
 

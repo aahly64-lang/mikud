@@ -53,7 +53,42 @@ data class EngineState(
     val warnBeforeMs: Long = 2 * 60_000L,
 )
 
-data class AdultFilter(val domains: Set<String>, val keywords: List<String>, val exceptions: List<String>)
+data class AdultFilter(
+    val domains: Set<String>,
+    /** Matched against the host name. */
+    val keywords: List<String>,
+    val exceptions: List<String>,
+    /** Matched against the decoded path + query (pages and searches on otherwise normal sites). */
+    val pathKeywords: List<String> = emptyList(),
+    /** Also block browsers whose address bar Mikud can't read. */
+    val blockUnsupportedBrowsers: Boolean = false,
+) {
+    /** Returns what matched, or null. Checks the host and every parent domain (incl. adult TLDs like .xxx). */
+    fun hit(url: WebRules.ParsedUrl): String? {
+        if (WebRules.firstMatch(exceptions, url) != null) return null
+        var h = url.host
+        while (h.isNotEmpty()) {
+            if (h in domains) return url.host
+            val i = h.indexOf('.')
+            if (i < 0) break
+            h = h.substring(i + 1)
+        }
+        keywords.firstOrNull { url.host.contains(it) }?.let { return url.host }
+        if (pathKeywords.isNotEmpty() && url.path.length > 1) {
+            val text = normalizeText(url.path)
+            pathKeywords.firstOrNull { k -> text.contains(k) }?.let { return url.host + " (" + it.trim() + ")" }
+        }
+        return null
+    }
+
+    companion object {
+        /** Decodes %xx / '+' and turns every run of non letters/digits into one space, padded with spaces. */
+        fun normalizeText(raw: String): String {
+            val decoded = runCatching { java.net.URLDecoder.decode(raw.replace("+", "%20"), "UTF-8") }.getOrDefault(raw)
+            return " " + decoded.lowercase().replace(Regex("[^\\p{L}\\p{N}]+"), " ").trim() + " "
+        }
+    }
+}
 
 class BlockingEngine {
 
@@ -121,14 +156,7 @@ class BlockingEngine {
             val m = profileStatus(p, null, st).match ?: continue
             matches += m.copy(reason = BlockReason.WEBSITE, detail = rule)
         }
-        st.adultFilter?.let { f ->
-            val excepted = WebRules.firstMatch(f.exceptions, url) != null
-            if (!excepted) {
-                val domainHit = f.domains.any { d -> url.host == d || url.host.endsWith(".$d") }
-                val kwHit = f.keywords.any { k -> url.host.contains(k) }
-                if (domainHit || kwHit) matches += Match(BlockReason.ADULT_CONTENT, null, null, null, url.host)
-            }
-        }
+        st.adultFilter?.hit(url)?.let { matches += Match(BlockReason.ADULT_CONTENT, null, null, null, it) }
         if (matches.isEmpty()) return Decision.ALLOW
         return blockDecision(matches, st)
     }
@@ -138,6 +166,8 @@ class BlockingEngine {
         if (pkg !in st.allBrowsers || pkg in st.supportedBrowsers || pkg in st.essentialApps || pkg in st.protectedPackages) return Decision.ALLOW
         val matches = st.profiles.filter { it.enabled && it.pausedUntil <= st.now && it.blockUnsupportedBrowsers && it.websites.isNotEmpty() }
             .mapNotNull { p -> profileStatus(p, null, st).match?.copy(reason = BlockReason.UNSUPPORTED_BROWSER) }
+            .toMutableList()
+        if (st.adultFilter?.blockUnsupportedBrowsers == true) matches += Match(BlockReason.UNSUPPORTED_BROWSER, null, null, null, "adult")
         if (matches.isEmpty()) return Decision.ALLOW
         return blockDecision(matches, st)
     }

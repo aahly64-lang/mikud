@@ -91,7 +91,8 @@ class SettingsViewModel @Inject constructor(
         val s = snapshot.value.strict
         return rules.engine.strictActive(s, System.currentTimeMillis()) && lock in s.locks
     }
-    fun setPin(pin: String?, onResult: (ActionResult) -> Unit) = viewModelScope.launch { onResult(control.setPin(pin)) }
+    fun setPin(pin: String?, current: String?, onResult: (ActionResult) -> Unit) = viewModelScope.launch { onResult(control.setPin(pin, current)) }
+    fun checkPin(pin: String?, onResult: (ActionResult?) -> Unit) = viewModelScope.launch { onResult(control.pinGate(pin)) }
 
     fun deleteAll(done: () -> Unit) = viewModelScope.launch {
         withContext(Dispatchers.IO) { db.clearAllTables() }
@@ -146,7 +147,20 @@ fun SettingsScreen(onBack: () -> Unit, go: (String) -> Unit, vm: SettingsViewMod
         vm.update { it.copy(essentialApps = if (exceptionsLocked) a.intersect(it.essentialApps) else a) }; essentials = false
     }
     if (dayStartPick) TimePickDialog(s.dayStartMinute, { dayStartPick = false }) { m -> vm.update { it.copy(dayStartMinute = m) }; dayStartPick = false }
-    if (pinDialog) PinDialog(stringResource(R.string.set_pin), onDismiss = { pinDialog = false }) { pin -> pinDialog = false; vm.setPin(pin, handle) }
+    // With a PIN already set, the current one is asked first (for change, remove and delete-all).
+    var currentPin by remember { mutableStateOf<String?>(null) }
+    var askCurrent by remember { mutableStateOf<String?>(null) } // "change" | "remove" | "delete"
+    askCurrent?.let { what ->
+        PinDialog(stringResource(R.string.enter_current_pin), onDismiss = { askCurrent = null }) { p ->
+            askCurrent = null
+            when (what) {
+                "remove" -> vm.setPin(null, p, handle)
+                "change" -> vm.checkPin(p) { r -> if (r == null) { currentPin = p; pinDialog = true } else handle(r) }
+                "delete" -> vm.checkPin(p) { r -> if (r == null) confirmDelete = true else handle(r) }
+            }
+        }
+    }
+    if (pinDialog) PinDialog(stringResource(R.string.set_pin), onDismiss = { pinDialog = false; currentPin = null }) { pin -> pinDialog = false; vm.setPin(pin, currentPin, handle); currentPin = null }
     if (confirmDelete) AlertDialog(onDismissRequest = { confirmDelete = false },
         title = { Text(stringResource(R.string.delete_all_q)) }, text = { Text(stringResource(R.string.delete_all_body)) },
         confirmButton = { TextButton({ confirmDelete = false; vm.deleteAll { } }) { Text(stringResource(R.string.delete)) } },
@@ -179,8 +193,8 @@ fun SettingsScreen(onBack: () -> Unit, go: (String) -> Unit, vm: SettingsViewMod
                 Text(stringResource(R.string.zero_unlimited), style = MaterialTheme.typography.bodySmall)
                 Text(stringResource(if (hasPin) R.string.pin_is_set else R.string.pin_not_set), modifier = Modifier.padding(top = 8.dp))
                 Row0 {
-                    TextButton({ pinDialog = true }, enabled = !protectedLocked) { Text(stringResource(if (hasPin) R.string.change_pin else R.string.set_pin)) }
-                    if (hasPin) TextButton({ vm.setPin(null, handle) }, enabled = !protectedLocked) { Text(stringResource(R.string.remove_pin)) }
+                    TextButton({ if (hasPin) askCurrent = "change" else pinDialog = true }, enabled = !protectedLocked) { Text(stringResource(if (hasPin) R.string.change_pin else R.string.set_pin)) }
+                    if (hasPin) TextButton({ askCurrent = "remove" }, enabled = !protectedLocked) { Text(stringResource(R.string.remove_pin)) }
                 }
             }
             SectionCard(title = stringResource(R.string.essential_apps)) {
@@ -211,18 +225,7 @@ fun SettingsScreen(onBack: () -> Unit, go: (String) -> Unit, vm: SettingsViewMod
                     }
                 }
             }
-            SectionCard(title = stringResource(R.string.adult_filter)) {
-                SwitchRow(stringResource(R.string.adult_filter_on), s.adultFilter, stringResource(R.string.adult_filter_hint), enabled = !protectedLocked || !s.adultFilter) { v -> vm.update { it.copy(adultFilter = v) } }
-                if (s.adultFilter) {
-                    var custom by remember { mutableStateOf(s.adultCustomDomains.joinToString("\n")) }
-                    var exceptions by remember { mutableStateOf(s.adultExceptions.joinToString("\n")) }
-                    OutlinedTextField(custom, { v -> custom = v; vm.update { it.copy(adultCustomDomains = v.lines().map(String::trim).filter(String::isNotEmpty)) } },
-                        Modifier.fillMaxWidth(), label = { Text(stringResource(R.string.adult_custom)) }, minLines = 2)
-                    OutlinedTextField(exceptions, { v -> if (!exceptionsLocked) { exceptions = v; vm.update { it.copy(adultExceptions = v.lines().map(String::trim).filter(String::isNotEmpty)) } } },
-                        Modifier.fillMaxWidth(), label = { Text(stringResource(R.string.adult_exceptions)) }, minLines = 2, enabled = !exceptionsLocked)
-                    Text(stringResource(R.string.adult_report_hint), style = MaterialTheme.typography.bodySmall)
-                }
-            }
+            AdultFilterCard(full = true)
             SectionCard(title = stringResource(R.string.notifications)) {
                 NotifKind.entries.filter { it != NotifKind.BEFORE_BLOCK || true }.forEach { k ->
                     SwitchRow(notifLabel(k), s.notifEnabled(k)) { v -> vm.update { it.copy(notifications = it.notifications + (k.name to v)) } }
@@ -235,7 +238,7 @@ fun SettingsScreen(onBack: () -> Unit, go: (String) -> Unit, vm: SettingsViewMod
             SectionCard(title = stringResource(R.string.data_privacy)) {
                 Text(stringResource(R.string.privacy_summary), style = MaterialTheme.typography.bodySmall)
                 OutlinedButton({ go(Routes.BACKUP) }) { Text(stringResource(R.string.backup_title)) }
-                TextButton({ confirmDelete = true }, enabled = !protectedLocked) { Text(stringResource(R.string.delete_all), color = MaterialTheme.colorScheme.error) }
+                TextButton({ if (hasPin) askCurrent = "delete" else confirmDelete = true }, enabled = !protectedLocked) { Text(stringResource(R.string.delete_all), color = MaterialTheme.colorScheme.error) }
             }
         }
     }
