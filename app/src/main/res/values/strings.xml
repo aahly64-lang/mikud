@@ -298,7 +298,7 @@
     <string name="ob_a11y_agree">I understand and agree</string>
     <string name="ob_a11y_body">To actually block apps (not just notify), Mikud needs the Accessibility service. Android uses it to tell Mikud which app is on screen, so Mikud can send you home and show the block screen.</string>
     <string name="ob_a11y_data">What is read: the name of the app on screen; in supported browsers, the address bar; for the optional YouTube Shorts / Reels rules, whether that screen is open.\nWhat is NOT read or collected: what you type, passwords, messages, notification text. Nothing leaves your phone.</string>
-    <string name="ob_a11y_restricted_hint">If the switch is grey (Android 13+ for apps installed from a file): App info → ⋮ → Allow restricted settings.</string>
+    <string name="ob_a11y_restricted_hint">Switch greyed out or \"App won\'t get access\"? Android protects apps installed from a file. Fix it once:\n1. Tap \"Open Accessibility settings\" above, try the switch once, then close the message.\n2. Tap \"Open app info\" below.\n3. Tap ⋮ (top corner) → \"Allow restricted settings\" and confirm.\n4. Come back and turn on the Accessibility service again.</string>
     <string name="ob_a11y_title">Real blocking</string>
     <string name="ob_battery_body">Recommended: let Mikud run without battery restrictions, so phone makers\' battery savers don\'t stop it.</string>
     <string name="ob_battery_button">Allow background running</string>

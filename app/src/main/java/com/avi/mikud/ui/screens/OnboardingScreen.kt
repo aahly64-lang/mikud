@@ -100,7 +100,18 @@ fun OnboardingScreen(onFinish: () -> Unit, vm: OnboardingViewModel = hiltViewMod
                     else Button(onClick = { ctx.startActivity(vm.perms.settingsIntent(Perm.ACCESSIBILITY)) }, enabled = accepted) {
                         Text(stringResource(R.string.ob_open_a11y))
                     }
-                    Text(stringResource(R.string.ob_a11y_restricted_hint), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    if (!on) {
+                        if (Build.VERSION.SDK_INT >= 33) {
+                            androidx.compose.material3.Card(Modifier.padding(top = 8.dp)) {
+                                Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                                    Text(stringResource(R.string.ob_a11y_restricted_hint), style = MaterialTheme.typography.bodyMedium)
+                                    OutlinedButton(onClick = { runCatching { ctx.startActivity(vm.perms.appDetailsIntent()) } }) {
+                                        Text(stringResource(R.string.open_app_info))
+                                    }
+                                }
+                            }
+                        }
+                    }
                 }
                 2 -> {
                     Text(stringResource(R.string.ob_usage_title), style = MaterialTheme.typography.headlineSmall)
