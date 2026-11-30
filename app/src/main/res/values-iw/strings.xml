@@ -382,6 +382,10 @@
     <string name="privacy_summary">כל הנתונים נשארים בטלפון. בלי חשבון, בלי שרתים, בלי מעקב.</string>
     <string name="productive">מועיל</string>
     <string name="profile_name">שם הפרופיל</string>
+    <string name="purchase_enter_pin_off">הקלד PIN כדי לכבות את ההגנה מרכישות</string>
+    <string name="purchase_hint">חוסם קניית אפליקציות ורכישות בתוך אפליקציות (מטבעות, מנויים) דרך Google Play. כיבוי דורש PIN. זה ניסיון מיטבי: גוגל עלולה לשנות את החלון הזה, ורכישות באתרים או בחנויות אחרות לא מכוסות. להגנה מלאה כדאי לחסום גם את אפליקציית Play בפרופיל.</string>
+    <string name="purchase_switch">סגור את חלון התשלום של Google Play</string>
+    <string name="purchase_title">הגנה מרכישות</string>
     <string name="quick_add">הוסף לחסימה הפעילה</string>
     <string name="quick_add_more">הוספה או הארכה</string>
     <string name="quick_indefinite_hint">פועל עד שתעצור (העצירה עשויה לדרוש המתנה או שחרור ממצב מחמיר).</string>
@@ -402,6 +406,7 @@
     <string name="reason_content">החלק הזה באפליקציה חסום על ידי \"%1$s\"</string>
     <string name="reason_opens">הגעת למספר הפתיחות המותר ב-\"%1$s\"</string>
     <string name="reason_pomodoro">סשן ריכוז בתהליך</string>
+    <string name="reason_purchase">רכישות חסומות (הגנה מרכישות פועלת).</string>
     <string name="reason_quick">חסימה מיידית</string>
     <string name="reason_schedule">חסימה מתוזמנת: \"%1$s\"</string>
     <string name="reason_strict">מצב מחמיר</string>

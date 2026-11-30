@@ -63,6 +63,7 @@ fun reasonText(r: BlockReason, profile: String?): String = when (r) {
     BlockReason.UNSUPPORTED_BROWSER -> stringResource(R.string.reason_browser, profile ?: "")
     BlockReason.CONTENT_RULE -> stringResource(R.string.reason_content, profile ?: "")
     BlockReason.STRICT_MODE -> stringResource(R.string.reason_strict)
+    BlockReason.PURCHASE -> stringResource(R.string.reason_purchase)
     BlockReason.NONE -> ""
 }
 

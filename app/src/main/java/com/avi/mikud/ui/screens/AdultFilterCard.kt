@@ -59,6 +59,7 @@ class AdultFilterViewModel @Inject constructor(store: StateStore, private val co
     }
     fun turnOn(done: (ActionResult) -> Unit) = viewModelScope.launch { done(control.setAdultFilter(true, null)) }
     fun turnOff(pin: String?, done: (ActionResult) -> Unit) = viewModelScope.launch { done(control.setAdultFilter(false, pin)) }
+    fun setPurchase(on: Boolean, pin: String?, done: (ActionResult) -> Unit) = viewModelScope.launch { done(control.setPurchaseProtection(on, pin)) }
     fun saveOptions(custom: List<String>, exceptions: List<String>, unsupported: Boolean, pin: String?, done: (ActionResult) -> Unit) =
         viewModelScope.launch { done(control.setAdultOptions(custom, exceptions, unsupported, pin)) }
 }
@@ -148,4 +149,20 @@ private fun AdultOptionsDialog(s: AppSettings, hasPin: Boolean, onDismiss: () ->
         confirmButton = { TextButton({ if (looser && hasPin) askPin = true else onSave(lines(custom), lines(exceptions), unsupported, null) }) { Text(stringResource(R.string.save)) } },
         dismissButton = { TextButton(onDismiss) { Text(stringResource(R.string.cancel)) } },
     )
+}
+
+/** Closes the Google Play purchase window; turning it off needs the PIN. */
+@Composable
+fun PurchaseProtectionCard(vm: AdultFilterViewModel = hiltViewModel()) {
+    val s by vm.settings.collectAsStateWithLifecycle()
+    val hasPin by vm.hasPin.collectAsStateWithLifecycle()
+    val (handle, resultUi) = rememberActionResultHandler()
+    resultUi()
+    var askPin by remember { mutableStateOf(false) }
+    if (askPin) PinDialog(stringResource(R.string.purchase_enter_pin_off), onDismiss = { askPin = false }) { p -> askPin = false; vm.setPurchase(false, p, handle) }
+    com.avi.mikud.ui.components.SectionCard(title = stringResource(R.string.purchase_title)) {
+        SwitchRow(stringResource(R.string.purchase_switch), s.purchaseProtection, stringResource(R.string.purchase_hint)) { on ->
+            if (on) vm.setPurchase(true, null, handle) else if (hasPin) askPin = true else vm.setPurchase(false, null, handle)
+        }
+    }
 }

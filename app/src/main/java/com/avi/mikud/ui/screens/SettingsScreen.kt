@@ -226,6 +226,7 @@ fun SettingsScreen(onBack: () -> Unit, go: (String) -> Unit, vm: SettingsViewMod
                 }
             }
             AdultFilterCard(full = true)
+            PurchaseProtectionCard()
             SectionCard(title = stringResource(R.string.notifications)) {
                 NotifKind.entries.filter { it != NotifKind.BEFORE_BLOCK || true }.forEach { k ->
                     SwitchRow(notifLabel(k), s.notifEnabled(k)) { v -> vm.update { it.copy(notifications = it.notifications + (k.name to v)) } }

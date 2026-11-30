@@ -29,6 +29,7 @@ object EmptyUsage : UsageSource {
 /** Everything the engine knows about the world at one moment. Pure data – no Android types. */
 data class EngineState(
     val now: Long,
+    val purchaseProtection: Boolean = false,
     /** Current location / Wi-Fi, for profiles limited to places. */
     val context: com.avi.mikud.domain.model.DeviceContext = com.avi.mikud.domain.model.DeviceContext(),
     val calendar: CalendarSpec = CalendarSpec(),
@@ -172,6 +173,15 @@ class BlockingEngine {
         if (st.adultFilter?.blockUnsupportedBrowsers == true) matches += Match(BlockReason.UNSUPPORTED_BROWSER, null, null, null, "adult")
         if (matches.isEmpty()) return Decision.ALLOW
         return blockDecision(matches, st)
+    }
+
+    // ---------------------------------------------------------------- purchases
+
+    /** The Google Play purchase window is closed while purchase protection is on. */
+    fun evaluatePurchase(st: EngineState): Decision {
+        if (!st.purchaseProtection) return Decision.ALLOW
+        val type = if (st.enforcementAvailable) DecisionType.BLOCK else DecisionType.ENFORCEMENT_UNAVAILABLE
+        return Decision(type, BlockReason.PURCHASE, nextAction = NextAction.NONE, matches = listOf(Match(BlockReason.PURCHASE, null, null, null)))
     }
 
     // ---------------------------------------------------------------- in-app content
@@ -352,7 +362,7 @@ class BlockingEngine {
         val next = when {
             strict -> NextAction.REQUEST_UNLOCK
             primary.reason == BlockReason.USAGE_LIMIT || primary.reason == BlockReason.OPEN_LIMIT -> NextAction.WAIT
-            primary.reason == BlockReason.ADULT_CONTENT -> NextAction.NONE
+            primary.reason == BlockReason.ADULT_CONTENT || primary.reason == BlockReason.PURCHASE -> NextAction.NONE
             else -> NextAction.STOP_OR_PAUSE
         }
         val type = if (st.enforcementAvailable) DecisionType.BLOCK else DecisionType.ENFORCEMENT_UNAVAILABLE

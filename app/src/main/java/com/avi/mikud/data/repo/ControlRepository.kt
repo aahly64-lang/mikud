@@ -300,6 +300,18 @@ class ControlRepository @Inject constructor(
         return ActionResult.Done
     }
 
+    /** Purchase protection: on is always allowed, off needs the PIN (and is refused in strict mode). */
+    suspend fun setPurchaseProtection(on: Boolean, pin: String?): ActionResult {
+        val cur = store.settings.first()
+        if (!on && cur.purchaseProtection) {
+            if (engine.guard(Action.CHANGE_PROTECTED_SETTINGS, st()) != null) return lockedResult()
+            pinGate(pin)?.let { return it }
+        }
+        store.updateSettings { it.copy(purchaseProtection = on) }
+        log("PURCHASE_GUARD", if (on) "on" else "off")
+        return ActionResult.Done
+    }
+
     /** Stricter changes (more blocked domains, fewer exceptions, blocking unknown browsers) need nothing; looser ones need the PIN. */
     suspend fun setAdultOptions(custom: List<String>, exceptions: List<String>, blockUnsupported: Boolean, pin: String?): ActionResult {
         val cur = store.settings.first()

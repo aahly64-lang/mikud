@@ -382,6 +382,10 @@
     <string name="privacy_summary">All data stays on this phone. No account, no servers, no tracking.</string>
     <string name="productive">Productive</string>
     <string name="profile_name">Profile name</string>
+    <string name="purchase_enter_pin_off">Enter PIN to turn purchase protection off</string>
+    <string name="purchase_hint">Blocks buying apps and in-app purchases (coins, subscriptions) through Google Play. Turning it off needs the PIN. Best effort: Google may change this window; purchases on websites or other stores aren\'t covered – for full protection also block the Play Store app in a profile.</string>
+    <string name="purchase_switch">Close the Google Play purchase window</string>
+    <string name="purchase_title">Purchase protection</string>
     <string name="quick_add">Add to the running block</string>
     <string name="quick_add_more">Add or extend</string>
     <string name="quick_indefinite_hint">Runs until you stop it (stopping may require a cooldown or Strict Mode release).</string>
@@ -402,6 +406,7 @@
     <string name="reason_content">This part of the app is blocked by \"%1$s\"</string>
     <string name="reason_opens">You\'ve reached the number of opens in \"%1$s\"</string>
     <string name="reason_pomodoro">Focus session in progress</string>
+    <string name="reason_purchase">Purchases are blocked (purchase protection is on).</string>
     <string name="reason_quick">Quick block</string>
     <string name="reason_schedule">Scheduled block: \"%1$s\"</string>
     <string name="reason_strict">Strict Mode</string>

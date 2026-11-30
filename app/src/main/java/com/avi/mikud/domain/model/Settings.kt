@@ -24,6 +24,8 @@ data class AppSettings(
     val adultExceptions: List<String> = emptyList(),
     val adultCustomDomains: List<String> = emptyList(),
     val adultBlockUnsupportedBrowsers: Boolean = false,
+    /** Close the Google Play purchase window (in-app and store purchases). */
+    val purchaseProtection: Boolean = false,
     val statsExcluded: Set<String> = emptySet(),
     val trackAppUsage: Boolean = true,
     val trackWebsites: Boolean = true,

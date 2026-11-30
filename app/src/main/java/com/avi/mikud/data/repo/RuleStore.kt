@@ -111,6 +111,7 @@ class RuleStore @Inject constructor(
             usage = usage.source,
             enforcementAvailable = if (withPermissions) perms.accessibility() else true,
             adultFilter = adultFilter(snap.settings),
+            purchaseProtection = snap.settings.purchaseProtection,
             supportedBrowsers = BrowserSupport.URL_BAR_IDS.keys,
             allBrowsers = apps.browsers,
         )

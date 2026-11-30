@@ -119,6 +119,7 @@ class BlockAccessibilityService : AccessibilityService() {
         when (e.eventType) {
             AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED -> {
                 val cls = e.className?.toString()
+                if (PurchaseGuard.isPurchaseWindow(pkg, cls)) worker.post { checkPurchase(pkg) }
                 if (isActivity(pkg, cls)) {
                     val changed = foreground != pkg
                     foreground = pkg
@@ -178,6 +179,16 @@ class BlockAccessibilityService : AccessibilityService() {
                 }
             }
             else -> {}
+        }
+    }
+
+    private fun checkPurchase(pkg: String) {
+        val snap = rules.snapshot.value
+        if (!snap.loaded) return
+        val d = rules.engine.evaluatePurchase(rules.engineState(snap = snap))
+        if (d.type == DecisionType.BLOCK) main.post {
+            performGlobalAction(GLOBAL_ACTION_BACK)
+            block(pkg, d, KIND_PURCHASE)
         }
     }
 
@@ -269,6 +280,7 @@ class BlockAccessibilityService : AccessibilityService() {
         const val KIND_APP = "APP"
         const val KIND_WEB = "WEB"
         const val KIND_CONTENT = "CONTENT"
+        const val KIND_PURCHASE = "PURCHASE"
         const val ACTION_REEVALUATE = "com.avi.mikud.REEVALUATE"
         private const val TICK_MS = 20_000L
         private const val CONTENT_THROTTLE_MS = 700L
