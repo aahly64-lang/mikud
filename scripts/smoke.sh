@@ -24,17 +24,45 @@ W=$(adb shell wm size | grep -oE '[0-9]+x[0-9]+' | tail -1 | cut -dx -f1)
 H=$(adb shell wm size | grep -oE '[0-9]+x[0-9]+' | tail -1 | cut -dx -f2)
 for i in 1 2 3 4 5; do adb shell input tap $((W*88/100)) $((H*94/100)); sleep 2; done
 shot 02-after-onboarding 4
+adb shell uiautomator dump /sdcard/ui.xml >/dev/null 2>&1; adb shell cat /sdcard/ui.xml | grep -oE 'text="[^"]+"' | head -30
 
 # 4. Quick block via the app's own intent action -> opens the quick block screen
 adb shell am start -a com.avi.mikud.QUICK_BLOCK -n $PKG/com.avi.mikud.MainActivity
 shot 03-quick-block 4
+adb shell uiautomator dump /sdcard/ui.xml >/dev/null 2>&1; adb shell cat /sdcard/ui.xml | grep -oE 'text="[^"]+"' | head -30
 
 # 5. Screens via deep actions are limited; use the focus shortcut too
 adb shell am start -a com.avi.mikud.FOCUS -n $PKG/com.avi.mikud.MainActivity
 shot 04-focus 4
 
+# 6. Real blocking test: quick-block an installed app, launch it, expect our block screen on top.
+ui() { adb shell uiautomator dump /sdcard/ui.xml >/dev/null 2>&1; adb shell cat /sdcard/ui.xml | grep -oE 'text="[^"]+"' | sed 's/text=//' | head -40 > "smoke/$1.txt"; echo "== UI $1 =="; cat "smoke/$1.txt"; }
+ui 04-focus-ui
+TARGET=""
+for p in com.google.android.youtube com.android.chrome com.android.camera2 com.android.gallery3d; do
+  if adb shell pm path $p | grep -q package; then TARGET=$p; break; fi
+done
+echo "target app: $TARGET"
+RESULT=skipped
+if [ -n "$TARGET" ]; then
+  adb shell am broadcast -n $PKG/com.avi.mikud.debug.DebugControlReceiver --es pkg $TARGET --ei minutes 5
+  sleep 4
+  adb shell input keyevent KEYCODE_HOME; sleep 2
+  adb shell monkey -p $TARGET -c android.intent.category.LAUNCHER 1 >/dev/null 2>&1
+  sleep 6
+  adb shell dumpsys activity activities | grep -E "mResumedActivity|topResumedActivity|ResumedActivity" | head -3 | tee smoke/resumed.txt
+  shot 05-blocked 1
+  ui 05-blocked-ui
+  if grep -q "BlockActivity" smoke/resumed.txt; then RESULT=passed; else RESULT=failed; fi
+fi
+echo "BLOCK TEST: $RESULT" | tee smoke/block-test.txt
+echo "== a11y ==" ; cat smoke/a11y.txt
+adb logcat -d -s MikudSmoke
+
 adb shell dumpsys activity services $PKG | head -40 > smoke/services.txt
 adb logcat -d > smoke/logcat.txt
-grep -E "FATAL EXCEPTION|AndroidRuntime" -A 30 smoke/logcat.txt > smoke/crashes.txt || true
-if [ -s smoke/crashes.txt ]; then echo "CRASH FOUND"; cat smoke/crashes.txt | head -60; exit 1; fi
+# Only real app crashes: "FATAL EXCEPTION" lines (AndroidRuntime start/stop noise from adb shell tools is ignored).
+grep -E "FATAL EXCEPTION" -A 30 smoke/logcat.txt > smoke/crashes.txt || true
+if [ -s smoke/crashes.txt ]; then echo "CRASH FOUND"; head -60 smoke/crashes.txt; exit 1; fi
+if [ "$RESULT" = failed ]; then echo "BLOCK TEST FAILED"; exit 1; fi
 echo "no crashes"
