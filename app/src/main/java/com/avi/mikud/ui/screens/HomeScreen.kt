@@ -15,13 +15,13 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material3.TextButton
-import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Block
 import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material.icons.filled.Timer
 import androidx.compose.material.icons.filled.Warning
 import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.FilledTonalButton
@@ -172,7 +172,13 @@ fun HomeScreen(go: (String) -> Unit, vm: HomeViewModel = hiltViewModel()) {
         Modifier.fillMaxSize().statusBarsPadding().verticalScroll(rememberScrollState()).padding(16.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
-        Text(stringResource(R.string.app_name), style = MaterialTheme.typography.headlineMedium)
+        Column(Modifier.padding(top = 4.dp, bottom = 4.dp)) {
+            val today = remember(now / 3_600_000) {
+                java.time.LocalDate.now().format(java.time.format.DateTimeFormatter.ofPattern("EEEE, d MMMM"))
+            }
+            Text(today, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            Text(stringResource(R.string.app_name), style = MaterialTheme.typography.headlineMedium)
+        }
 
         if (s.loaded && (!s.serviceOn || !s.usageAccess)) {
             Card(Modifier.fillMaxWidth().clickable { go(Routes.PERMISSIONS) },
@@ -194,8 +200,11 @@ fun HomeScreen(go: (String) -> Unit, vm: HomeViewModel = hiltViewModel()) {
 
         // Status
         val blocking = s.quickActive || s.active.isNotEmpty() || s.pomodoro?.type == PomodoroPhaseType.WORK
-        Card(Modifier.fillMaxWidth(), colors = CardDefaults.cardColors(
-            containerColor = if (blocking) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surfaceContainer)) {
+        // Active block: inverse "ink" card, the first thing the eye meets (design kit).
+        val cs = MaterialTheme.colorScheme
+        Card(Modifier.fillMaxWidth(), shape = MaterialTheme.shapes.large, colors = CardDefaults.cardColors(
+            containerColor = if (blocking) cs.inverseSurface else cs.surfaceContainer,
+            contentColor = if (blocking) cs.inverseOnSurface else cs.onSurface)) {
             Column(Modifier.padding(20.dp)) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Icon(Icons.Default.Block, null)
@@ -223,8 +232,12 @@ fun HomeScreen(go: (String) -> Unit, vm: HomeViewModel = hiltViewModel()) {
                 }
                 Spacer(Modifier.height(16.dp))
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Button(onClick = { go(Routes.QUICK) }, Modifier.weight(1f)) { Text(stringResource(if (s.quickActive) R.string.home_manage_quick else R.string.home_quick_block)) }
-                    FilledTonalButton(onClick = { go(Routes.FOCUS) }, Modifier.weight(1f)) {
+                    Button(onClick = { go(Routes.QUICK) }, Modifier.weight(1f),
+                        colors = if (blocking) ButtonDefaults.buttonColors(containerColor = cs.inverseOnSurface, contentColor = cs.inverseSurface) else ButtonDefaults.buttonColors(),
+                    ) { Text(stringResource(if (s.quickActive) R.string.home_manage_quick else R.string.home_quick_block)) }
+                    FilledTonalButton(onClick = { go(Routes.FOCUS) }, Modifier.weight(1f),
+                        colors = if (blocking) ButtonDefaults.filledTonalButtonColors(containerColor = cs.inverseOnSurface.copy(alpha = 0.14f), contentColor = cs.inverseOnSurface) else ButtonDefaults.filledTonalButtonColors(),
+                    ) {
                         Icon(Icons.Default.Timer, null); Spacer(Modifier.width(6.dp)); Text(stringResource(R.string.home_pomodoro))
                     }
                 }
@@ -292,38 +305,71 @@ fun HomeScreen(go: (String) -> Unit, vm: HomeViewModel = hiltViewModel()) {
 @Composable
 private fun HomeProfilesCard(s: HomeState, go: (String) -> Unit) {
     val activeIds = s.active.map { it.profile.id }.toSet()
-    SectionCard(title = stringResource(R.string.tab_profiles)) {
+    val cs = MaterialTheme.colorScheme
+    Column {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Text(stringResource(R.string.tab_profiles), style = MaterialTheme.typography.titleMedium, modifier = Modifier.weight(1f))
+            if (s.profiles.isNotEmpty()) TextButton(onClick = { go(Routes.PROFILES) }) { Text(stringResource(R.string.home_all_profiles, s.profiles.size)) }
+        }
         if (s.profiles.isEmpty()) {
-            Text(stringResource(R.string.home_profiles_empty), style = MaterialTheme.typography.bodyMedium)
-            Spacer(Modifier.height(8.dp))
-            androidx.compose.foundation.lazy.LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                items(Template.entries.size) { i ->
-                    val t = Template.entries[i]
-                    androidx.compose.material3.AssistChip(onClick = { go(Routes.editor(0, t.name)) }, label = { Text(t.emoji + " " + stringResource(t.nameRes)) })
+            SectionCard {
+                Text(stringResource(R.string.home_profiles_empty), style = MaterialTheme.typography.bodyMedium)
+                Spacer(Modifier.height(8.dp))
+                androidx.compose.foundation.lazy.LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    items(Template.entries.size) { i ->
+                        val t = Template.entries[i]
+                        androidx.compose.material3.AssistChip(onClick = { go(Routes.editor(0, t.name)) }, label = { Text(t.emoji + " " + stringResource(t.nameRes)) })
+                    }
+                }
+                Spacer(Modifier.height(8.dp))
+                Button(onClick = { go(Routes.editor(0)) }) {
+                    Icon(Icons.Default.Add, null); Spacer(Modifier.width(6.dp)); Text(stringResource(R.string.new_profile))
                 }
             }
+            return@Column
         }
-        s.profiles.sortedBy { it.sortOrder }.take(6).forEach { p ->
-            Row(
-                Modifier.fillMaxWidth().clickable { go(Routes.editor(p.id)) }.padding(vertical = 10.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                ColorDot(p.color)
-                Spacer(Modifier.width(10.dp))
-                Text("${p.emoji} ${p.name}", Modifier.weight(1f), style = MaterialTheme.typography.bodyLarge, maxLines = 1)
-                Text(
-                    stringResource(when { !p.enabled -> R.string.home_profile_off; p.id in activeIds -> R.string.home_profile_blocking; else -> R.string.home_profile_waiting }),
-                    style = MaterialTheme.typography.labelMedium,
-                    color = if (p.id in activeIds) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-                Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
+        val list = s.profiles.sortedBy { it.sortOrder }
+        androidx.compose.foundation.lazy.LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            items(list.size) { i ->
+                val p = list[i]
+                val on = p.id in activeIds
+                Card(
+                    Modifier.width(128.dp).clickable { go(Routes.editor(p.id)) },
+                    colors = CardDefaults.cardColors(
+                        containerColor = if (on) cs.primaryContainer else cs.surfaceContainer,
+                        contentColor = if (on) cs.onPrimaryContainer else cs.onSurface,
+                    ),
+                ) {
+                    Column(Modifier.padding(14.dp)) {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            ColorDot(p.color, 10.dp)
+                            Spacer(Modifier.weight(1f))
+                            if (p.emoji.isNotBlank()) Text(p.emoji)
+                        }
+                        Spacer(Modifier.height(14.dp))
+                        Text(p.name, style = MaterialTheme.typography.titleMedium, maxLines = 1)
+                        Text(
+                            stringResource(when { !p.enabled -> R.string.home_profile_off; on -> R.string.home_profile_blocking; else -> R.string.home_profile_waiting }),
+                            style = MaterialTheme.typography.labelMedium, maxLines = 1,
+                            color = if (on) cs.onPrimaryContainer else cs.onSurfaceVariant,
+                        )
+                    }
+                }
             }
-        }
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.padding(top = 4.dp)) {
-            Button(onClick = { go(Routes.editor(0)) }) {
-                Icon(Icons.Default.Add, null); Spacer(Modifier.width(6.dp)); Text(stringResource(R.string.new_profile))
+            item {
+                Card(
+                    Modifier.width(96.dp).clickable { go(Routes.editor(0)) },
+                    colors = CardDefaults.cardColors(containerColor = cs.surface),
+                    border = androidx.compose.foundation.BorderStroke(1.5.dp, cs.outlineVariant),
+                ) {
+                    Column(Modifier.padding(14.dp).fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally) {
+                        Icon(Icons.Default.Add, null, tint = cs.primary)
+                        Spacer(Modifier.height(10.dp))
+                        Text(stringResource(R.string.new_profile), style = MaterialTheme.typography.labelMedium, color = cs.primary, maxLines = 2,
+                            textAlign = androidx.compose.ui.text.style.TextAlign.Center)
+                    }
+                }
             }
-            if (s.profiles.size > 6) TextButton(onClick = { go(Routes.PROFILES) }) { Text(stringResource(R.string.home_all_profiles, s.profiles.size)) }
         }
     }
 }

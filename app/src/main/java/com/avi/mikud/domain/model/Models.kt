@@ -78,7 +78,7 @@ data class Profile(
     val id: Long = 0,
     val name: String,
     val emoji: String = "🎯",
-    val color: Long = 0xFF5B6CF0,
+    val color: Long = 0xFF2F8F6B,
     val description: String = "",
     val enabled: Boolean = true,
     val mode: ListMode = ListMode.BLOCKLIST,

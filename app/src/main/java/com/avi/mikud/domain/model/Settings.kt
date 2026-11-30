@@ -1,5 +1,6 @@
 package com.avi.mikud.domain.model
 
+import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
 
 @Serializable
@@ -29,7 +30,8 @@ data class AppSettings(
     val notifications: Map<String, Boolean> = emptyMap(),
     /** 0 = system, 1 = light, 2 = dark */
     val theme: Int = 0,
-    val dynamicColor: Boolean = true,
+    /** Wallpaper colours. Stored under a new key so the old default (on) does not override the new design. */
+    @SerialName("wallpaperColors") val dynamicColor: Boolean = false,
     val onboardingDone: Boolean = false,
 )
 
