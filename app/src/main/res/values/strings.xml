@@ -242,11 +242,14 @@
     <string name="my_goals">My goals</string>
     <string name="n_apps">%1$d apps</string>
     <string name="n_block_ended">%1$s ended</string>
+    <string name="n_block_soon">%1$s starts blocking in 5 minutes</string>
     <string name="n_block_started">%1$s started blocking</string>
     <string name="n_budget_ended">Time\'s up for %1$s today</string>
     <string name="n_daily_body">Screen time %1$s · %2$d blocked attempts · %3$d unlocks</string>
     <string name="n_daily_title">Your day with Mikud</string>
     <string name="n_days">%1$d days</string>
+    <string name="n_goal_exceeded">Goal exceeded</string>
+    <string name="n_goal_exceeded_body">You passed your goal of %1$d minutes for today.</string>
     <string name="n_hours">%1$dh</string>
     <string name="n_minutes">%1$d min</string>
     <string name="n_opens">%1$d opens</string>

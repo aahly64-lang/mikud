@@ -47,6 +47,7 @@ class Notifier @Inject constructor(
         val pomoPhase: Int = -1,
         val pomoRecorded: Int = 0,
         val pausedProfiles: Set<Long> = emptySet(),
+        val preNotified: Set<String> = emptySet(),
     )
 
     init { createChannels() }
@@ -77,6 +78,17 @@ class Notifier @Inject constructor(
         for (id in prev.blocking - blockingIds) {
             val p = snap.profiles.find { it.id == id } ?: continue
             if (s.notifEnabled(NotifKind.BLOCK_END)) post(CH_STATUS, 1000 + id.toInt(), context.getString(R.string.n_block_ended, p.name), null)
+        }
+        // "Block starts in 5 minutes"
+        val pre = mutableSetOf<String>()
+        if (s.notifEnabled(NotifKind.BEFORE_BLOCK)) for (p in snap.profiles) {
+            if (!p.enabled || !p.useSchedule || p.id in blockingIds || p.pausedUntil > now) continue
+            val start = com.avi.mikud.domain.engine.ScheduleMath.nextStart(p.schedule, now, st.calendar.zone) ?: continue
+            if (start > now && start - now <= 6 * 60_000L) {
+                val key = "${p.id}:$start"
+                pre += key
+                if (key !in prev.preNotified) post(CH_STATUS, 4000 + p.id.toInt(), context.getString(R.string.n_block_soon, p.name), null)
+            }
         }
         for (id in prev.pausedProfiles - paused) {
             val p = snap.profiles.find { it.id == id } ?: continue
@@ -121,13 +133,23 @@ class Notifier @Inject constructor(
         }
 
         store.putString("notifier", AppJson.encodeToString(Seen.serializer(),
-            Seen(blockingIds, quickActive, strictActive, pomoStart, pomoPhase, recorded, paused)))
+            Seen(blockingIds, quickActive, strictActive, pomoStart, pomoPhase, recorded, paused, pre)))
     }
 
     fun budgetEnded(pkg: String, label: String) {
         val s = rules.snapshot.value.settings
         if (!s.notifEnabled(NotifKind.BUDGET_ENDED)) return
         post(CH_ALERTS, 5000 + (pkg.hashCode() and 0xfff), context.getString(R.string.n_budget_ended, label), null)
+    }
+
+    fun budgetWarning(pkg: String, label: String, minutes: Long) {
+        if (!rules.snapshot.value.settings.notifEnabled(NotifKind.BUDGET_WARNING)) return
+        post(CH_ALERTS, 5000 + (pkg.hashCode() and 0xfff), context.getString(R.string.warn_budget_left, label, minutes), null)
+    }
+
+    fun goalExceeded(id: Long, text: String) {
+        if (!rules.snapshot.value.settings.notifEnabled(NotifKind.GOALS)) return
+        post(CH_ALERTS, 8000 + id.toInt(), context.getString(R.string.n_goal_exceeded), text)
     }
 
     fun serviceMissing(strict: Boolean) {

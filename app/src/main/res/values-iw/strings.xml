@@ -242,11 +242,14 @@
     <string name="my_goals">היעדים שלי</string>
     <string name="n_apps">%1$d אפליקציות</string>
     <string name="n_block_ended">%1$s הסתיים</string>
+    <string name="n_block_soon">%1$s יתחיל לחסום בעוד 5 דקות</string>
     <string name="n_block_started">%1$s התחיל לחסום</string>
     <string name="n_budget_ended">נגמר הזמן ל-%1$s להיום</string>
     <string name="n_daily_body">זמן מסך %1$s · %2$d ניסיונות נחסמו · %3$d פתיחות מכשיר</string>
     <string name="n_daily_title">היום שלך עם מיקוד</string>
     <string name="n_days">%1$d ימים</string>
+    <string name="n_goal_exceeded">חריגה מיעד</string>
+    <string name="n_goal_exceeded_body">עברת היום את היעד של %1$d דקות.</string>
     <string name="n_hours">%1$d שע׳</string>
     <string name="n_minutes">%1$d דק׳</string>
     <string name="n_opens">%1$d פתיחות</string>

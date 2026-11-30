@@ -9,3 +9,4 @@ captures/
 *.jks
 !keystore/mikud-dev.jks
 !gradle/wrapper/gradle-wrapper.jar
+*.whl

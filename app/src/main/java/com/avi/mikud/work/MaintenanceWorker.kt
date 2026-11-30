@@ -45,6 +45,7 @@ class MaintenanceWorker @AssistedInject constructor(
     private val scheduler: Scheduler,
     private val widgets: WidgetUpdater,
     private val clock: ClockGuard,
+    private val apps: com.avi.mikud.data.system.AppsRepository,
 ) : CoroutineWorker(ctx, params) {
 
     override suspend fun doWork(): Result {
@@ -64,6 +65,7 @@ class MaintenanceWorker @AssistedInject constructor(
         else if (BlockAccessibilityService.isRunning) notifier.cancelServiceWarning()
 
         reports(now, cal)
+        goalAlerts(now, cal, snap.settings.statsExcluded)
         events.prune(now - 400L * 86_400_000L)
         misc.pruneLog(now - 60L * 86_400_000L)
         notifier.check()
@@ -81,6 +83,27 @@ class MaintenanceWorker @AssistedInject constructor(
         usageDao.deleteDate(date.toString())
         if (rows.isNotEmpty()) usageDao.upsert(rows)
         usageDao.upsertDevice(DailyDeviceEntity(date.toString(), s.unlocks, s.longestScreenSessionMs, s.longestBreakMs))
+    }
+
+    /** Notify once a day when a "less than X minutes" goal has been exceeded. */
+    private suspend fun goalAlerts(now: Long, cal: com.avi.mikud.domain.engine.CalendarSpec, excludedStats: Set<String>) {
+        if (!perms.usageAccess()) return
+        val goals = misc.goals().mapNotNull { e -> runCatching { com.avi.mikud.util.AppJson.decodeFromString(com.avi.mikud.domain.model.Goal.serializer(), e.json).copy(id = e.id) }.getOrNull() }
+            .filter { it.type == com.avi.mikud.domain.model.GoalType.TOTAL_SCREEN_TIME || it.type == com.avi.mikud.domain.model.GoalType.CATEGORY_TIME }
+        if (goals.isEmpty()) return
+        val today = Periods.logicalDate(now, cal).toString()
+        val sent = store.getString("goal_alerts")?.takeIf { it.startsWith("$today|") }?.substringAfter('|')?.split(',')?.toMutableSet() ?: mutableSetOf()
+        val s = usage.summarize(Periods.dayStartOf(Periods.logicalDate(now, cal), cal), now)
+        val excluded = usage.ignored + excludedStats
+        for (g in goals) {
+            if (g.id.toString() in sent) continue
+            val used = s.perApp.filterKeys { it !in excluded && (g.category == null || apps.categoryOf(it) == g.category) }.values.sumOf { it.foregroundMs }
+            if (used > g.target * 60_000L) {
+                notifier.goalExceeded(g.id, applicationContext.getString(R.string.n_goal_exceeded_body, g.target))
+                sent += g.id.toString()
+            }
+        }
+        store.putString("goal_alerts", "$today|" + sent.joinToString(","))
     }
 
     private suspend fun reports(now: Long, cal: com.avi.mikud.domain.engine.CalendarSpec) {

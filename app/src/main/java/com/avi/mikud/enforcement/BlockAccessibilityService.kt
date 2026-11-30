@@ -173,6 +173,7 @@ class BlockAccessibilityService : AccessibilityService() {
                         lastWarn[pkg] = now
                         val mins = ((d.remainingMs ?: 0) / 60_000L).coerceAtLeast(1)
                         main.post { Toast.makeText(this, getString(R.string.warn_budget_left, apps.label(pkg), mins), Toast.LENGTH_LONG).show() }
+                        notifier.budgetWarning(pkg, apps.label(pkg), mins)
                     }
                 }
             }
