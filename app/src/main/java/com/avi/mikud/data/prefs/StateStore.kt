@@ -102,6 +102,10 @@ class StateStore @Inject constructor(@ApplicationContext private val context: Co
     suspend fun setLastClock(t: Long) = ds.edit { it[K.lastClock] = t }
 
     /** Free-form small values (internal bookkeeping). */
+    /** Small secrets, encrypted with the Keystore key. */
+    suspend fun getSecret(name: String): String? = getString("s_$name")?.let { runCatching { KeystoreCipher.decrypt(it) }.getOrNull() }
+    suspend fun putSecret(name: String, value: String?) = putString("s_$name", value?.let { KeystoreCipher.encrypt(it) })
+
     suspend fun getString(name: String): String? = ds.data.first()[stringPreferencesKey("x_$name")]
     suspend fun putString(name: String, value: String?) = ds.edit { p ->
         val k = stringPreferencesKey("x_$name"); if (value == null) p.remove(k) else p[k] = value

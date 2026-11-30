@@ -249,6 +249,8 @@ class ControlRepository @Inject constructor(
     }
 
     suspend fun verifyPin(pin: String): PinResult {
+        // A one-time answer from the trusted person works wherever the PIN is asked.
+        if (consumeTrustAnswer(pin)) { store.setPinFailures(0, 0); log("PIN", "trusted"); return PinResult.OK }
         val hash = store.pinHash() ?: return PinResult.NO_PIN
         val (fails, lockUntil) = store.pinFailures()
         val now = System.currentTimeMillis()
@@ -276,6 +278,63 @@ class ControlRepository @Inject constructor(
     }
 
     suspend fun hasPin(): Boolean = store.pinHash() != null
+
+    // ------------------------------------------------------------ trusted person
+
+    suspend fun trustEnabled(): Boolean = store.getSecret("trust") != null
+
+    /** Creates the shared secret to hand to the trusted person. Replacing an existing one needs the PIN. */
+    suspend fun setupTrust(pin: String?): Pair<ActionResult, String?> {
+        if (trustEnabled()) pinGate(pin)?.let { return it to null }
+        val secret = com.avi.mikud.domain.security.TrustCodes.newSecret()
+        store.putSecret("trust", secret)
+        log("TRUST", "set")
+        return ActionResult.Done to secret
+    }
+
+    suspend fun removeTrust(pin: String?): ActionResult {
+        if (engine.guard(Action.CHANGE_PROTECTED_SETTINGS, st()) != null) return lockedResult()
+        pinGate(pin)?.let { return it }
+        store.putSecret("trust", null); store.putString("trust_challenge", null)
+        log("TRUST", "removed")
+        return ActionResult.Done
+    }
+
+    /** A new 6-digit request to send to the trusted person (valid for an hour, replaces the previous one). */
+    suspend fun newTrustChallenge(): String {
+        val c = com.avi.mikud.domain.security.TrustCodes.newChallenge()
+        store.putString("trust_challenge", "$c:${System.currentTimeMillis()}")
+        return c
+    }
+
+    suspend fun currentTrustChallenge(): String? {
+        val (c, at) = store.getString("trust_challenge")?.split(':')?.takeIf { it.size == 2 } ?: return null
+        return c.takeIf { System.currentTimeMillis() - (at.toLongOrNull() ?: 0) < com.avi.mikud.domain.security.TrustCodes.CHALLENGE_TTL_MS }
+    }
+
+    private suspend fun consumeTrustAnswer(code: String): Boolean {
+        val secret = store.getSecret("trust") ?: return false
+        val c = currentTrustChallenge() ?: return false
+        if (com.avi.mikud.domain.security.TrustCodes.answer(secret, c) != code) return false
+        store.putString("trust_challenge", null) // one use only
+        return true
+    }
+
+    /** Trusted-person side: people who gave this phone their secret. Stored encrypted as "name|secret" lines. */
+    suspend fun trustedFor(): List<Pair<String, String>> =
+        store.getSecret("trusted_for")?.lines()?.mapNotNull { l -> l.split('|').takeIf { it.size == 2 }?.let { it[0] to it[1] } } ?: emptyList()
+
+    suspend fun addTrustedFor(name: String, secretInput: String): Boolean {
+        val s = com.avi.mikud.domain.security.TrustCodes.normalizeSecret(secretInput) ?: return false
+        val list = trustedFor().filter { it.second != s } + (name.replace('|', ' ').trim().ifEmpty { "?" } to s)
+        store.putSecret("trusted_for", list.joinToString("\n") { "${it.first}|${it.second}" })
+        return true
+    }
+
+    suspend fun removeTrustedFor(secret: String) {
+        val list = trustedFor().filter { it.second != secret }
+        store.putSecret("trusted_for", list.takeIf { it.isNotEmpty() }?.joinToString("\n") { "${it.first}|${it.second}" })
+    }
 
     /** Changing or removing an existing PIN needs the current one. */
     suspend fun setPin(pin: String?, currentPin: String? = null): ActionResult {
