@@ -106,6 +106,8 @@ class EditorViewModel @Inject constructor(
     private val control: ControlRepository,
     private val rules: RuleStore,
     val apps: AppsRepository,
+    val tracker: com.avi.mikud.data.system.ContextTracker,
+    val perms: com.avi.mikud.data.system.PermissionChecker,
 ) : ViewModel() {
     private val id: Long = handle.get<Long>("id") ?: 0L
     val draft = MutableStateFlow<Profile?>(null)
@@ -243,6 +245,8 @@ fun ProfileEditorScreen(onBack: () -> Unit, vm: EditorViewModel = hiltViewModel(
                 }
                 if (!p.useSchedule && p.usageLimit == null && p.openLimit == null) Text(stringResource(R.string.always_on_hint), style = MaterialTheme.typography.bodySmall)
             }
+
+            WhereCard(p, vm) { f -> vm.update(f) }
 
             SectionCard(title = stringResource(R.string.extra_options)) {
                 SwitchRow(stringResource(R.string.block_notifications), p.blockNotifications, stringResource(R.string.block_notifications_hint)) { v -> vm.update { it.copy(blockNotifications = v) } }

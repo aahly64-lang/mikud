@@ -29,6 +29,8 @@ object EmptyUsage : UsageSource {
 /** Everything the engine knows about the world at one moment. Pure data – no Android types. */
 data class EngineState(
     val now: Long,
+    /** Current location / Wi-Fi, for profiles limited to places. */
+    val context: com.avi.mikud.domain.model.DeviceContext = com.avi.mikud.domain.model.DeviceContext(),
     val calendar: CalendarSpec = CalendarSpec(),
     val profiles: List<Profile> = emptyList(),
     val quickBlock: QuickBlock? = null,
@@ -334,6 +336,8 @@ class BlockingEngine {
             }
         }
         val warnApplies = match == null && warnMs != null && (!p.useSchedule || p.combine == Combine.OR || inSchedule)
+        // Place / Wi-Fi is a gate on top of everything else: outside it the profile simply doesn't apply.
+        if (!WhereMath.applies(p, st.context, st.now)) return ProfileResult(null, null)
         return ProfileResult(match, if (warnApplies) warnMs else null)
     }
 
@@ -357,4 +361,39 @@ class BlockingEngine {
 
     private fun minUntil(a: Long?, b: Long?): Long? = when { a == null -> b; b == null -> a; else -> minOf(a, b) }
     private fun maxUntil(a: Long?, b: Long?): Long? = if (a == null || b == null) null else maxOf(a, b)
+}
+
+object WhereMath {
+    /** A location older than this is treated as unknown. */
+    const val MAX_AGE_MS = 45 * 60_000L
+
+    fun distanceM(lat1: Double, lon1: Double, lat2: Double, lon2: Double): Double {
+        val r = 6_371_000.0
+        val dLat = Math.toRadians(lat2 - lat1)
+        val dLon = Math.toRadians(lon2 - lon1)
+        val a = Math.sin(dLat / 2).let { it * it } +
+            Math.cos(Math.toRadians(lat1)) * Math.cos(Math.toRadians(lat2)) * Math.sin(dLon / 2).let { it * it }
+        return 2 * r * Math.asin(Math.sqrt(a.coerceIn(0.0, 1.0)))
+    }
+
+    fun normalizeSsid(s: String?): String? =
+        s?.trim()?.removeSurrounding("\"")?.takeIf { it.isNotEmpty() && it != "<unknown ssid>" }
+
+    /** True when the phone is at one of the profile's places or on one of its Wi-Fi networks. */
+    fun isThere(p: com.avi.mikud.domain.model.Profile, c: com.avi.mikud.domain.model.DeviceContext, now: Long): Boolean {
+        val ssid = normalizeSsid(c.wifiSsid)
+        if (ssid != null && p.wifiNetworks.any { normalizeSsid(it).equals(ssid, ignoreCase = true) }) return true
+        val lat = c.lat ?: return false
+        val lon = c.lon ?: return false
+        if (now - c.locationTime > MAX_AGE_MS) return false
+        val slack = c.accuracyM.coerceAtMost(100f)
+        return p.places.any { distanceM(lat, lon, it.lat, it.lon) <= it.radiusM + slack }
+    }
+
+    /** No places/networks = applies everywhere. */
+    fun applies(p: com.avi.mikud.domain.model.Profile, c: com.avi.mikud.domain.model.DeviceContext, now: Long): Boolean {
+        if (p.places.isEmpty() && p.wifiNetworks.isEmpty()) return true
+        val there = isThere(p, c, now)
+        return if (p.whereMode == com.avi.mikud.domain.model.WhereMode.AT) there else !there
+    }
 }

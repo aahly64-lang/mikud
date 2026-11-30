@@ -107,6 +107,10 @@ data class Profile(
     val lockUntilCharging: Boolean = false,
     val sortOrder: Int = 0,
     val createdAt: Long = 0,
+    /** Where the profile applies: places (circles) and/or Wi-Fi network names. Empty = everywhere. */
+    val places: List<Place> = emptyList(),
+    val wifiNetworks: List<String> = emptyList(),
+    val whereMode: WhereMode = WhereMode.AT,
 ) {
     val hasAppTargets: Boolean
         get() = mode == ListMode.ALLOWLIST || apps.isNotEmpty() || categories.isNotEmpty()
@@ -202,4 +206,21 @@ data class Goal(
     val target: Int,
     val category: AppCategory? = null,
     val packageName: String? = null,
+)
+
+@Serializable
+data class Place(val name: String, val lat: Double, val lon: Double, val radiusM: Int = 150)
+
+/** AT = only while at one of the places / on one of the networks; AWAY = only while at none of them. */
+@Serializable
+enum class WhereMode { AT, AWAY }
+
+/** Where the phone is right now, as far as Mikud knows. */
+data class DeviceContext(
+    val lat: Double? = null,
+    val lon: Double? = null,
+    /** Accuracy radius in metres. */
+    val accuracyM: Float = 0f,
+    val locationTime: Long = 0,
+    val wifiSsid: String? = null,
 )

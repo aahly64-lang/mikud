@@ -65,6 +65,7 @@ fun permTitle(p: Perm) = stringResource(when (p) {
     Perm.NOTIFICATION_ACCESS -> R.string.perm_notif_access
     Perm.BATTERY_OPTIMIZATION -> R.string.perm_battery
     Perm.EXACT_ALARMS -> R.string.perm_alarms
+    Perm.LOCATION -> R.string.perm_location
 })
 
 @Composable
@@ -75,6 +76,7 @@ fun permImpact(p: Perm) = stringResource(when (p) {
     Perm.NOTIFICATION_ACCESS -> R.string.perm_notif_access_impact
     Perm.BATTERY_OPTIMIZATION -> R.string.perm_battery_impact
     Perm.EXACT_ALARMS -> R.string.perm_alarms_impact
+    Perm.LOCATION -> R.string.perm_location_impact
 })
 
 @Composable

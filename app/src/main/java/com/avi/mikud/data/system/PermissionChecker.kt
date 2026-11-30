@@ -20,7 +20,7 @@ import dagger.hilt.android.qualifiers.ApplicationContext
 import javax.inject.Inject
 import javax.inject.Singleton
 
-enum class Perm { USAGE_ACCESS, ACCESSIBILITY, NOTIFICATIONS_POST, NOTIFICATION_ACCESS, BATTERY_OPTIMIZATION, EXACT_ALARMS }
+enum class Perm { USAGE_ACCESS, ACCESSIBILITY, NOTIFICATIONS_POST, NOTIFICATION_ACCESS, BATTERY_OPTIMIZATION, EXACT_ALARMS, LOCATION }
 
 data class PermStatus(val perm: Perm, val granted: Boolean, val required: Boolean)
 
@@ -56,6 +56,11 @@ class PermissionChecker @Inject constructor(@ApplicationContext private val cont
     fun exactAlarms(): Boolean =
         Build.VERSION.SDK_INT < 31 || context.getSystemService(AlarmManager::class.java)?.canScheduleExactAlarms() == true
 
+    fun fineLocation(): Boolean = ContextCompat.checkSelfPermission(context, Manifest.permission.ACCESS_FINE_LOCATION) == PackageManager.PERMISSION_GRANTED
+    /** Places and Wi-Fi conditions need precise location "all the time". */
+    fun location(): Boolean = fineLocation() && (Build.VERSION.SDK_INT < 29 ||
+        ContextCompat.checkSelfPermission(context, Manifest.permission.ACCESS_BACKGROUND_LOCATION) == PackageManager.PERMISSION_GRANTED)
+
     fun all(): List<PermStatus> = listOf(
         PermStatus(Perm.ACCESSIBILITY, accessibility(), true),
         PermStatus(Perm.USAGE_ACCESS, usageAccess(), true),
@@ -63,6 +68,7 @@ class PermissionChecker @Inject constructor(@ApplicationContext private val cont
         PermStatus(Perm.BATTERY_OPTIMIZATION, batteryUnrestricted(), false),
         PermStatus(Perm.NOTIFICATION_ACCESS, notificationAccess(), false),
         PermStatus(Perm.EXACT_ALARMS, exactAlarms(), false),
+        PermStatus(Perm.LOCATION, location(), false),
     )
 
     /** Intent that opens the right system screen for a permission. */
@@ -74,6 +80,7 @@ class PermissionChecker @Inject constructor(@ApplicationContext private val cont
         Perm.BATTERY_OPTIMIZATION -> Intent(Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS, Uri.parse("package:${context.packageName}"))
         Perm.EXACT_ALARMS -> if (Build.VERSION.SDK_INT >= 31) Intent(Settings.ACTION_REQUEST_SCHEDULE_EXACT_ALARM, Uri.parse("package:${context.packageName}"))
             else Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:${context.packageName}"))
+        Perm.LOCATION -> Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:${context.packageName}"))
     }.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
 
     /**
@@ -105,6 +112,7 @@ class PermissionChecker @Inject constructor(@ApplicationContext private val cont
                     add(Intent(Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS))
                 }
                 Perm.EXACT_ALARMS -> if (Build.VERSION.SDK_INT >= 31) add(Intent(Settings.ACTION_REQUEST_SCHEDULE_EXACT_ALARM, pkgUri))
+                Perm.LOCATION -> {} // app info → Permissions → Location → "Allow all the time"
             }
             add(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, pkgUri))
         }

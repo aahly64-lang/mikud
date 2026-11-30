@@ -30,6 +30,8 @@ fun PermissionToggles(perms: PermissionChecker) {
     var tick by remember { mutableIntStateOf(0) }
     LifecycleEventEffect(Lifecycle.Event.ON_RESUME) { tick++ }
     val notif = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { tick++ }
+    // Location: first the normal dialog (precise), then app info for "Allow all the time" (Android 11+ rule).
+    val loc = rememberLauncherForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { tick++; if (perms.fineLocation()) perms.openAppDetails() }
     @Suppress("UNUSED_VARIABLE") val t = tick
 
     SectionCard(title = stringResource(R.string.permissions_title)) {
@@ -39,6 +41,8 @@ fun PermissionToggles(perms: PermissionChecker) {
             val sub = (if (st.required && !st.granted) stringResource(R.string.perm_missing_required) + " · " else "") + permImpact(st.perm)
             SwitchRow(permTitle(st.perm), st.granted, sub) {
                 if (st.perm == Perm.NOTIFICATIONS_POST && !st.granted && Build.VERSION.SDK_INT >= 33) notif.launch(Manifest.permission.POST_NOTIFICATIONS)
+                else if (st.perm == Perm.LOCATION && !perms.fineLocation())
+                    loc.launch(arrayOf(Manifest.permission.ACCESS_FINE_LOCATION, Manifest.permission.ACCESS_COARSE_LOCATION))
                 else perms.open(st.perm, st.granted)
             }
         }

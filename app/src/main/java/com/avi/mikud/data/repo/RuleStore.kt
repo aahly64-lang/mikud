@@ -24,6 +24,7 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.stateIn
+import kotlinx.coroutines.launch
 import java.time.DayOfWeek
 import java.time.ZoneId
 import javax.inject.Inject
@@ -36,6 +37,7 @@ data class RulesSnapshot(
     val pomodoro: PomodoroRun? = null,
     val settings: AppSettings = AppSettings(),
     val loaded: Boolean = false,
+    val context: com.avi.mikud.domain.model.DeviceContext = com.avi.mikud.domain.model.DeviceContext(),
 )
 
 /**
@@ -51,6 +53,7 @@ class RuleStore @Inject constructor(
     private val usage: UsageRepository,
     private val device: DeviceState,
     private val perms: PermissionChecker,
+    private val tracker: com.avi.mikud.data.system.ContextTracker,
 ) {
     val engine = BlockingEngine()
     val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
@@ -58,7 +61,13 @@ class RuleStore @Inject constructor(
     val snapshot: StateFlow<RulesSnapshot> = combine(
         profiles.profiles, store.quickBlock, store.strict, store.pomodoroRun, store.settings,
     ) { p, q, s, pr, st -> RulesSnapshot(p, q, s, pr, st, true) }
+        .combine(tracker.state) { snap, c -> snap.copy(context = c) }
         .stateIn(scope, SharingStarted.Eagerly, RulesSnapshot())
+
+    init {
+        // Sense location / Wi-Fi only while some profile is limited to places or networks.
+        scope.launch { profiles.profiles.collect { runCatching { tracker.configure(it) } } }
+    }
 
     suspend fun awaitLoaded(): RulesSnapshot = kotlinx.coroutines.flow.flow { snapshot.collect { if (it.loaded) emit(it) } }.first()
 
@@ -90,6 +99,7 @@ class RuleStore @Inject constructor(
         return EngineState(
             now = now,
             calendar = cal,
+            context = snap.context,
             profiles = snap.profiles,
             quickBlock = snap.quickBlock,
             pomodoro = snap.pomodoro,
