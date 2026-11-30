@@ -315,6 +315,8 @@
     <string name="ob_welcome_title">ברוך הבא למיקוד</string>
     <string name="off">כבוי</string>
     <string name="ok">אישור</string>
+    <string name="one_day">יום אחד</string>
+    <string name="one_week">שבוע אחד</string>
     <string name="open_app_info">פתח את פרטי האפליקציה</string>
     <string name="open_limit">הגבלת מספר פתיחות</string>
     <string name="open_limit_hint">פתיחה חוזרת תוך 10 שניות נחשבת אותה פתיחה.</string>

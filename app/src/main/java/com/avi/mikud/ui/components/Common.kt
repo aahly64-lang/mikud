@@ -223,6 +223,8 @@ fun DurationChooser(minutes: Int, presets: List<Int>, allowIndefinite: Boolean, 
 @Composable
 fun durationLabel(m: Int): String = when {
     m == 0 -> stringResource(R.string.until_stopped)
+    m == 10080 -> stringResource(R.string.one_week)
+    m == 1440 -> stringResource(R.string.one_day)
     m % 10080 == 0 -> stringResource(R.string.n_weeks, m / 10080)
     m % 1440 == 0 -> stringResource(R.string.n_days, m / 1440)
     m % 60 == 0 -> stringResource(R.string.n_hours, m / 60)

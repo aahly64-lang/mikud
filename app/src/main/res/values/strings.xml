@@ -315,6 +315,8 @@
     <string name="ob_welcome_title">Welcome to Mikud</string>
     <string name="off">Off</string>
     <string name="ok">OK</string>
+    <string name="one_day">1 day</string>
+    <string name="one_week">1 week</string>
     <string name="open_app_info">Open app info</string>
     <string name="open_limit">Limit number of opens</string>
     <string name="open_limit_hint">Re-opening within 10 seconds counts as the same open.</string>
