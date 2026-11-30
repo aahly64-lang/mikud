@@ -1,0 +1,131 @@
+package com.avi.mikud.ui.nav
+
+import androidx.compose.foundation.layout.padding
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.BarChart
+import androidx.compose.material.icons.filled.Home
+import androidx.compose.material.icons.filled.Layers
+import androidx.compose.material.icons.filled.MoreHoriz
+import androidx.compose.material3.Icon
+import androidx.compose.material3.NavigationBar
+import androidx.compose.material3.NavigationBarItem
+import androidx.compose.material3.Scaffold
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.res.stringResource
+import androidx.navigation.NavGraph.Companion.findStartDestination
+import androidx.navigation.NavType
+import androidx.navigation.compose.NavHost
+import androidx.navigation.compose.composable
+import androidx.navigation.compose.currentBackStackEntryAsState
+import androidx.navigation.compose.rememberNavController
+import androidx.navigation.navArgument
+import com.avi.mikud.MainActivity
+import com.avi.mikud.R
+import com.avi.mikud.ui.screens.AppsScreen
+import com.avi.mikud.ui.screens.BackupScreen
+import com.avi.mikud.ui.screens.FocusScreen
+import com.avi.mikud.ui.screens.GoalsScreen
+import com.avi.mikud.ui.screens.HelpScreen
+import com.avi.mikud.ui.screens.HomeScreen
+import com.avi.mikud.ui.screens.MoreScreen
+import com.avi.mikud.ui.screens.OnboardingScreen
+import com.avi.mikud.ui.screens.PermissionsScreen
+import com.avi.mikud.ui.screens.ProfileEditorScreen
+import com.avi.mikud.ui.screens.ProfilesScreen
+import com.avi.mikud.ui.screens.QuickBlockScreen
+import com.avi.mikud.ui.screens.SettingsScreen
+import com.avi.mikud.ui.screens.StatsScreen
+import com.avi.mikud.ui.screens.StrictScreen
+
+object Routes {
+    const val HOME = "home"
+    const val PROFILES = "profiles"
+    const val STATS = "stats"
+    const val MORE = "more"
+    const val QUICK = "quick"
+    const val EDITOR = "profile/{id}?template={template}"
+    fun editor(id: Long, template: String? = null) = "profile/$id" + (template?.let { "?template=$it" } ?: "")
+    const val STRICT = "strict"
+    const val FOCUS = "focus"
+    const val GOALS = "goals"
+    const val SETTINGS = "settings"
+    const val PERMISSIONS = "permissions"
+    const val BACKUP = "backup"
+    const val HELP = "help"
+    const val APPS = "apps"
+    const val ONBOARDING = "onboarding"
+}
+
+private data class Tab(val route: String, val label: Int, val icon: ImageVector)
+
+@Composable
+fun AppNav(onboardingDone: Boolean, startAction: String?, onActionHandled: () -> Unit) {
+    val nav = rememberNavController()
+    val tabs = listOf(
+        Tab(Routes.HOME, R.string.tab_home, Icons.Default.Home),
+        Tab(Routes.PROFILES, R.string.tab_profiles, Icons.Default.Layers),
+        Tab(Routes.STATS, R.string.tab_stats, Icons.Default.BarChart),
+        Tab(Routes.MORE, R.string.tab_more, Icons.Default.MoreHoriz),
+    )
+    val backStack by nav.currentBackStackEntryAsState()
+    val current = backStack?.destination?.route
+    val go: (String) -> Unit = { nav.navigate(it) }
+    val back: () -> Unit = { nav.popBackStack() }
+
+    LaunchedEffect(startAction, onboardingDone) {
+        if (!onboardingDone) return@LaunchedEffect
+        when (startAction) {
+            MainActivity.ACTION_QUICK_BLOCK -> { nav.navigate(Routes.QUICK); onActionHandled() }
+            MainActivity.ACTION_FOCUS -> { nav.navigate(Routes.FOCUS); onActionHandled() }
+        }
+    }
+
+    Scaffold(
+        bottomBar = {
+            if (current in tabs.map { it.route }) NavigationBar {
+                tabs.forEach { t ->
+                    NavigationBarItem(
+                        selected = current == t.route,
+                        onClick = {
+                            nav.navigate(t.route) {
+                                popUpTo(nav.graph.findStartDestination().id) { saveState = true }
+                                launchSingleTop = true; restoreState = true
+                            }
+                        },
+                        icon = { Icon(t.icon, null) },
+                        label = { Text(stringResource(t.label)) },
+                    )
+                }
+            }
+        },
+    ) { pad ->
+        NavHost(nav, startDestination = if (onboardingDone) Routes.HOME else Routes.ONBOARDING, modifier = Modifier.padding(bottom = pad.calculateBottomPadding())) {
+            composable(Routes.ONBOARDING) { OnboardingScreen(onFinish = { nav.navigate(Routes.HOME) { popUpTo(Routes.ONBOARDING) { inclusive = true } } }) }
+            composable(Routes.HOME) { HomeScreen(go) }
+            composable(Routes.PROFILES) { ProfilesScreen(go) }
+            composable(Routes.STATS) { StatsScreen() }
+            composable(Routes.MORE) { MoreScreen(go) }
+            composable(Routes.QUICK) { QuickBlockScreen(back) }
+            composable(
+                Routes.EDITOR,
+                arguments = listOf(
+                    navArgument("id") { type = NavType.LongType },
+                    navArgument("template") { type = NavType.StringType; nullable = true; defaultValue = null },
+                ),
+            ) { ProfileEditorScreen(back) }
+            composable(Routes.STRICT) { StrictScreen(back) }
+            composable(Routes.FOCUS) { FocusScreen(back) }
+            composable(Routes.GOALS) { GoalsScreen(back) }
+            composable(Routes.SETTINGS) { SettingsScreen(back, go) }
+            composable(Routes.PERMISSIONS) { PermissionsScreen(back) }
+            composable(Routes.BACKUP) { BackupScreen(back) }
+            composable(Routes.HELP) { HelpScreen(back) }
+            composable(Routes.APPS) { AppsScreen(back) }
+        }
+    }
+}

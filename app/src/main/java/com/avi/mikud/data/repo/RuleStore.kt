@@ -1,0 +1,110 @@
+package com.avi.mikud.data.repo
+
+import com.avi.mikud.data.prefs.StateStore
+import com.avi.mikud.data.system.AppsRepository
+import com.avi.mikud.data.system.DeviceState
+import com.avi.mikud.data.system.PermissionChecker
+import com.avi.mikud.data.system.UsageRepository
+import com.avi.mikud.domain.engine.AdultFilter
+import com.avi.mikud.domain.engine.BlockingEngine
+import com.avi.mikud.domain.engine.CalendarSpec
+import com.avi.mikud.domain.engine.EngineState
+import com.avi.mikud.domain.model.AppSettings
+import com.avi.mikud.domain.model.PomodoroRun
+import com.avi.mikud.domain.model.Profile
+import com.avi.mikud.domain.model.QuickBlock
+import com.avi.mikud.domain.model.StrictState
+import com.avi.mikud.enforcement.AdultDomains
+import com.avi.mikud.enforcement.BrowserSupport
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.flow.SharingStarted
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.stateIn
+import java.time.DayOfWeek
+import java.time.ZoneId
+import javax.inject.Inject
+import javax.inject.Singleton
+
+data class RulesSnapshot(
+    val profiles: List<Profile> = emptyList(),
+    val quickBlock: QuickBlock? = null,
+    val strict: StrictState = StrictState(),
+    val pomodoro: PomodoroRun? = null,
+    val settings: AppSettings = AppSettings(),
+    val loaded: Boolean = false,
+)
+
+/**
+ * Keeps an always-up-to-date in-memory snapshot of all rules so the accessibility service can decide
+ * synchronously and quickly, and builds [EngineState] for the [BlockingEngine].
+ */
+@Singleton
+class RuleStore @Inject constructor(
+    profiles: ProfileRepository,
+    private val store: StateStore,
+    private val apps: AppsRepository,
+    private val usage: UsageRepository,
+    private val device: DeviceState,
+    private val perms: PermissionChecker,
+) {
+    val engine = BlockingEngine()
+    val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+
+    val snapshot: StateFlow<RulesSnapshot> = combine(
+        profiles.profiles, store.quickBlock, store.strict, store.pomodoroRun, store.settings,
+    ) { p, q, s, pr, st -> RulesSnapshot(p, q, s, pr, st, true) }
+        .stateIn(scope, SharingStarted.Eagerly, RulesSnapshot())
+
+    suspend fun awaitLoaded(): RulesSnapshot = kotlinx.coroutines.flow.flow { snapshot.collect { if (it.loaded) emit(it) } }.first()
+
+    fun calendar(settings: AppSettings) = CalendarSpec(
+        zone = ZoneId.systemDefault(),
+        dayStartMinute = settings.dayStartMinute,
+        weekStart = if (settings.weekStartsSunday) DayOfWeek.SUNDAY else DayOfWeek.MONDAY,
+    )
+
+    @Volatile private var adultCache: Pair<AppSettings?, AdultFilter?> = null to null
+
+    private fun adultFilter(s: AppSettings): AdultFilter? {
+        if (!s.adultFilter) return null
+        val c = adultCache
+        if (c.first?.adultExceptions == s.adultExceptions && c.first?.adultCustomDomains == s.adultCustomDomains && c.first?.adultFilter == true && c.second != null) return c.second
+        val f = AdultFilter(AdultDomains.DOMAINS + s.adultCustomDomains.map { it.trim().lowercase() }.filter { it.isNotEmpty() }, AdultDomains.KEYWORDS, s.adultExceptions)
+        adultCache = s to f
+        return f
+    }
+
+    fun engineState(now: Long = System.currentTimeMillis(), snap: RulesSnapshot = snapshot.value, withPermissions: Boolean = false): EngineState {
+        val cal = calendar(snap.settings)
+        usage.calendar = cal
+        usage.ignored = apps.protectedPackages
+        return EngineState(
+            now = now,
+            calendar = cal,
+            profiles = snap.profiles,
+            quickBlock = snap.quickBlock,
+            pomodoro = snap.pomodoro,
+            strict = snap.strict,
+            charging = device.isCharging(),
+            protectedPackages = apps.protectedPackages,
+            essentialApps = snap.settings.essentialApps,
+            categoryOf = apps::categoryOf,
+            usage = usage.source,
+            enforcementAvailable = if (withPermissions) perms.accessibility() else true,
+            adultFilter = adultFilter(snap.settings),
+            supportedBrowsers = BrowserSupport.URL_BAR_IDS.keys,
+            allBrowsers = apps.browsers,
+        )
+    }
+
+    /** True if anything (quick block, pomodoro work, any profile) is blocking right now. */
+    fun anythingBlocking(st: EngineState): Boolean {
+        if (st.quickBlock?.let { engine.quickBlockActive(it, st.now) } == true) return true
+        if (engine.pomodoroPhase(st) != null) return true
+        return st.profiles.any { engine.isProfileBlocking(it, st) }
+    }
+}

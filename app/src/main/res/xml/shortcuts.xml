@@ -1,0 +1,25 @@
+<?xml version="1.0" encoding="utf-8"?>
+<shortcuts xmlns:android="http://schemas.android.com/apk/res/android">
+    <shortcut
+        android:enabled="true"
+        android:icon="@drawable/ic_shortcut_block"
+        android:shortcutId="quick_block"
+        android:shortcutLongLabel="@string/shortcut_quick_long"
+        android:shortcutShortLabel="@string/shortcut_quick">
+        <intent
+            android:action="com.avi.mikud.QUICK_BLOCK"
+            android:targetClass="com.avi.mikud.MainActivity"
+            android:targetPackage="com.avi.mikud" />
+    </shortcut>
+    <shortcut
+        android:enabled="true"
+        android:icon="@drawable/ic_shortcut_focus"
+        android:shortcutId="focus"
+        android:shortcutLongLabel="@string/shortcut_focus_long"
+        android:shortcutShortLabel="@string/shortcut_focus">
+        <intent
+            android:action="com.avi.mikud.FOCUS"
+            android:targetClass="com.avi.mikud.MainActivity"
+            android:targetPackage="com.avi.mikud" />
+    </shortcut>
+</shortcuts>

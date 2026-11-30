@@ -1,0 +1,283 @@
+package com.avi.mikud.enforcement
+
+import android.accessibilityservice.AccessibilityService
+import android.content.BroadcastReceiver
+import android.content.ComponentName
+import android.content.Context
+import android.content.Intent
+import android.content.IntentFilter
+import android.os.Handler
+import android.os.HandlerThread
+import android.os.Looper
+import android.os.SystemClock
+import android.view.accessibility.AccessibilityEvent
+import android.view.accessibility.AccessibilityNodeInfo
+import android.view.accessibility.AccessibilityWindowInfo
+import android.widget.Toast
+import androidx.core.content.ContextCompat
+import com.avi.mikud.R
+import com.avi.mikud.data.db.BlockEventEntity
+import com.avi.mikud.data.db.EventDao
+import com.avi.mikud.data.prefs.StateStore
+import com.avi.mikud.data.repo.RuleStore
+import com.avi.mikud.data.system.AppsRepository
+import com.avi.mikud.data.system.UsageRepository
+import com.avi.mikud.domain.engine.BlockReason
+import com.avi.mikud.domain.engine.Decision
+import com.avi.mikud.domain.engine.DecisionType
+import com.avi.mikud.domain.model.ContentRule
+import com.avi.mikud.work.Notifier
+import dagger.hilt.android.AndroidEntryPoint
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancel
+import kotlinx.coroutines.launch
+import javax.inject.Inject
+
+/**
+ * The enforcement layer. Listens to window changes (event-driven, no polling of foreground apps),
+ * asks the [com.avi.mikud.domain.engine.BlockingEngine] for a decision and, when blocked, sends the
+ * user home and shows the block screen.
+ *
+ * Only window/package names and the browser address bar are inspected. Text typed by the user,
+ * passwords and message contents are never read or stored.
+ */
+@AndroidEntryPoint
+class BlockAccessibilityService : AccessibilityService() {
+
+    @Inject lateinit var rules: RuleStore
+    @Inject lateinit var apps: AppsRepository
+    @Inject lateinit var usage: UsageRepository
+    @Inject lateinit var events: EventDao
+    @Inject lateinit var store: StateStore
+    @Inject lateinit var notifier: Notifier
+
+    private val main = Handler(Looper.getMainLooper())
+    private lateinit var workerThread: HandlerThread
+    private lateinit var worker: Handler
+    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+
+    @Volatile private var foreground: String? = null
+    @Volatile private var screenOn = true
+    private var lastBlockPkg: String? = null
+    private var lastBlockAt = 0L
+    private val lastContentCheck = HashMap<String, Long>()
+    private val lastWarn = HashMap<String, Long>()
+    private val activityCache = HashMap<String, Boolean>()
+
+    private val tick = object : Runnable {
+        override fun run() {
+            foreground?.let { pkg -> worker.post { evaluateApp(pkg, fromTick = true) } }
+            if (screenOn) main.postDelayed(this, TICK_MS)
+        }
+    }
+
+    private val heartbeat = object : Runnable {
+        override fun run() {
+            scope.launch { store.heartbeat(System.currentTimeMillis()) }
+            main.postDelayed(this, 5 * 60_000L)
+        }
+    }
+
+    private val packageReceiver = com.avi.mikud.work.PackageReceiver()
+
+    private val screenReceiver = object : BroadcastReceiver() {
+        override fun onReceive(c: Context?, i: Intent?) {
+            when (i?.action) {
+                Intent.ACTION_SCREEN_OFF -> { screenOn = false; main.removeCallbacks(tick) }
+                Intent.ACTION_SCREEN_ON, Intent.ACTION_USER_PRESENT -> {
+                    if (!screenOn) { screenOn = true; main.removeCallbacks(tick); main.postDelayed(tick, 1000) }
+                }
+                ACTION_REEVALUATE -> foreground?.let { pkg -> worker.post { usage.invalidate(); evaluateApp(pkg, fromTick = true) } }
+            }
+        }
+    }
+
+    override fun onServiceConnected() {
+        super.onServiceConnected()
+        instance = this
+        workerThread = HandlerThread("mikud-enforce").also { it.start() }
+        worker = Handler(workerThread.looper)
+        scope.launch { apps.refresh(); store.heartbeat(System.currentTimeMillis()) }
+        val f = IntentFilter().apply {
+            addAction(Intent.ACTION_SCREEN_OFF); addAction(Intent.ACTION_SCREEN_ON); addAction(Intent.ACTION_USER_PRESENT)
+            addAction(ACTION_REEVALUATE)
+        }
+        ContextCompat.registerReceiver(this, screenReceiver, f, ContextCompat.RECEIVER_NOT_EXPORTED)
+        // PACKAGE_ADDED can't be received by a manifest receiver since Android 8, so listen here.
+        val pf = IntentFilter().apply { addAction(Intent.ACTION_PACKAGE_ADDED); addAction(Intent.ACTION_PACKAGE_REMOVED); addDataScheme("package") }
+        ContextCompat.registerReceiver(this, packageReceiver, pf, ContextCompat.RECEIVER_NOT_EXPORTED)
+        main.postDelayed(tick, TICK_MS)
+        main.post(heartbeat)
+        notifier.cancelServiceWarning()
+    }
+
+    override fun onAccessibilityEvent(event: AccessibilityEvent?) {
+        val e = event ?: return
+        val pkg = e.packageName?.toString() ?: return
+        when (e.eventType) {
+            AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED -> {
+                val cls = e.className?.toString()
+                if (isActivity(pkg, cls)) {
+                    val changed = foreground != pkg
+                    foreground = pkg
+                    if (pkg == packageName) return
+                    if (changed) usage.invalidate()
+                    worker.post { evaluateApp(pkg, fromTick = false) }
+                }
+                maybeCheckContent(pkg)
+            }
+            AccessibilityEvent.TYPE_WINDOW_CONTENT_CHANGED -> maybeCheckContent(pkg)
+            AccessibilityEvent.TYPE_WINDOWS_CHANGED -> worker.post { checkVisibleWindows() }
+        }
+    }
+
+    override fun onInterrupt() {}
+
+    override fun onDestroy() {
+        instance = null
+        main.removeCallbacksAndMessages(null)
+        runCatching { unregisterReceiver(screenReceiver) }
+        runCatching { unregisterReceiver(packageReceiver) }
+        if (::workerThread.isInitialized) workerThread.quitSafely()
+        scope.cancel()
+        super.onDestroy()
+    }
+
+    /** Ignore dialogs, toasts, keyboards and other non-activity windows. */
+    private fun isActivity(pkg: String, cls: String?): Boolean {
+        if (cls == null) return false
+        val key = "$pkg/$cls"
+        synchronized(activityCache) { activityCache[key]?.let { return it } }
+        val r = runCatching { packageManager.getActivityInfo(ComponentName(pkg, cls), 0); true }.getOrDefault(false)
+        synchronized(activityCache) { if (activityCache.size > 500) activityCache.clear(); activityCache[key] = r }
+        return r
+    }
+
+    // ------------------------------------------------------------ apps
+
+    private fun evaluateApp(pkg: String, fromTick: Boolean) {
+        if (pkg == packageName || pkg in apps.protectedPackages) return
+        val snap = rules.snapshot.value
+        if (!snap.loaded) return
+        val st = rules.engineState(snap = snap)
+        var d = rules.engine.evaluateApp(pkg, st)
+        if (d.type == DecisionType.ALLOW) d = rules.engine.evaluateUnsupportedBrowser(pkg, st)
+        when (d.type) {
+            DecisionType.BLOCK -> main.post { block(pkg, d, KIND_APP) }
+            DecisionType.WARN -> {
+                val now = System.currentTimeMillis()
+                if (!fromTick || now - (lastWarn[pkg] ?: 0) > 5 * 60_000L) {
+                    if (now - (lastWarn[pkg] ?: 0) > 5 * 60_000L) {
+                        lastWarn[pkg] = now
+                        val mins = ((d.remainingMs ?: 0) / 60_000L).coerceAtLeast(1)
+                        main.post { Toast.makeText(this, getString(R.string.warn_budget_left, apps.label(pkg), mins), Toast.LENGTH_LONG).show() }
+                    }
+                }
+            }
+            else -> {}
+        }
+    }
+
+    /** Split-screen, freeform and picture-in-picture: also check app windows that are not focused. */
+    private fun checkVisibleWindows() {
+        val ws: List<AccessibilityWindowInfo> = runCatching { windows }.getOrNull() ?: return
+        val seen = HashSet<String>()
+        for (w in ws) {
+            if (w.type != AccessibilityWindowInfo.TYPE_APPLICATION) continue
+            val root = runCatching { w.root }.getOrNull() ?: continue
+            val p = root.packageName?.toString()
+            if (p != null && p != foreground && p != packageName && seen.add(p)) evaluateApp(p, fromTick = true)
+        }
+    }
+
+    // ------------------------------------------------------------ websites and in-app content
+
+    private fun maybeCheckContent(pkg: String) {
+        val snap = rules.snapshot.value
+        val browserIds = BrowserSupport.URL_BAR_IDS[pkg]
+        val isYt = pkg == ContentDetectors.YOUTUBE_SHORTS.first
+        val isIg = pkg == ContentDetectors.INSTAGRAM_REELS.first
+        if (browserIds == null && !isYt && !isIg) return
+        val hasWeb = snap.settings.adultFilter || snap.profiles.any { it.enabled && it.websites.isNotEmpty() } || (snap.quickBlock?.websites?.isNotEmpty() == true)
+        val hasContent = snap.profiles.any { it.enabled && it.contentRules.isNotEmpty() }
+        if (browserIds != null && !hasWeb) return
+        if ((isYt || isIg) && !hasContent) return
+        val now = SystemClock.elapsedRealtime()
+        if (now - (lastContentCheck[pkg] ?: 0) < CONTENT_THROTTLE_MS) return
+        lastContentCheck[pkg] = now
+        worker.post {
+            if (browserIds != null) checkUrl(pkg, browserIds)
+            if (isYt) checkContentRule(pkg, ContentRule.YOUTUBE_SHORTS, ContentDetectors.YOUTUBE_SHORTS.second)
+            if (isIg) checkContentRule(pkg, ContentRule.INSTAGRAM_REELS, ContentDetectors.INSTAGRAM_REELS.second)
+        }
+    }
+
+    private fun checkUrl(pkg: String, ids: List<String>) {
+        val root = runCatching { rootInActiveWindow }.getOrNull() ?: return
+        if (root.packageName?.toString() != pkg) return
+        var node: AccessibilityNodeInfo? = null
+        for (id in ids) {
+            node = runCatching { root.findAccessibilityNodeInfosByViewId(id) }.getOrNull()?.firstOrNull()
+            if (node != null) break
+        }
+        val n = node ?: return
+        if (n.isFocused) return // the user is typing in the address bar
+        val text = n.text?.toString() ?: return
+        val d = rules.engine.evaluateUrl(pkg, text, rules.engineState())
+        if (d.type == DecisionType.BLOCK) {
+            main.post {
+                performGlobalAction(GLOBAL_ACTION_BACK)
+                block(pkg, d, KIND_WEB)
+            }
+        }
+    }
+
+    private fun checkContentRule(pkg: String, rule: ContentRule, ids: List<String>) {
+        val st = rules.engineState()
+        val d = rules.engine.evaluateContent(pkg, rule, st)
+        if (d.type != DecisionType.BLOCK) return
+        val root = runCatching { rootInActiveWindow }.getOrNull() ?: return
+        if (root.packageName?.toString() != pkg) return
+        val found = ids.any { id ->
+            runCatching { root.findAccessibilityNodeInfosByViewId(id) }.getOrNull()?.any { it.isVisibleToUser } == true
+        }
+        if (found) main.post {
+            performGlobalAction(GLOBAL_ACTION_BACK)
+            block(pkg, d, KIND_CONTENT, goHome = false)
+        }
+    }
+
+    // ------------------------------------------------------------ blocking
+
+    private fun block(pkg: String, d: Decision, kind: String, goHome: Boolean = kind == KIND_APP) {
+        val now = SystemClock.elapsedRealtime()
+        if (pkg == lastBlockPkg && now - lastBlockAt < 1500) return
+        lastBlockPkg = pkg; lastBlockAt = now
+        if (goHome) performGlobalAction(GLOBAL_ACTION_HOME)
+        BlockActivity.show(this, pkg, d, kind)
+        scope.launch {
+            events.insert(BlockEventEntity(ts = System.currentTimeMillis(), pkg = pkg, kind = kind, reason = d.reason.name, profileId = d.profileId))
+            if (d.reason == BlockReason.USAGE_LIMIT) notifier.budgetEnded(pkg, apps.label(pkg))
+        }
+    }
+
+    companion object {
+        const val KIND_APP = "APP"
+        const val KIND_WEB = "WEB"
+        const val KIND_CONTENT = "CONTENT"
+        const val ACTION_REEVALUATE = "com.avi.mikud.REEVALUATE"
+        private const val TICK_MS = 20_000L
+        private const val CONTENT_THROTTLE_MS = 700L
+
+        @Volatile var instance: BlockAccessibilityService? = null
+            private set
+
+        val isRunning: Boolean get() = instance != null
+
+        fun requestReevaluate(context: Context) {
+            context.sendBroadcast(Intent(ACTION_REEVALUATE).setPackage(context.packageName))
+        }
+    }
+}
