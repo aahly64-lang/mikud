@@ -35,6 +35,16 @@ adb shell uiautomator dump /sdcard/ui.xml >/dev/null 2>&1; adb shell cat /sdcard
 adb shell am start -a com.avi.mikud.FOCUS -n $PKG/com.avi.mikud.MainActivity
 shot 04-focus 4
 
+# 7. Deep links used by the in-app permission switches: each must open a system page (log which one).
+for a in "android.settings.ACCESSIBILITY_DETAILS_SETTINGS --es android.intent.extra.COMPONENT_NAME $PKG/com.avi.mikud.enforcement.BlockAccessibilityService" \
+         "android.settings.USAGE_ACCESS_SETTINGS -d package:$PKG" \
+         "android.settings.NOTIFICATION_LISTENER_DETAIL_SETTINGS --es android.provider.extra.NOTIFICATION_LISTENER_COMPONENT_NAME $PKG/com.avi.mikud.enforcement.NotificationBlockerService"; do
+  adb shell am start -W -a $a 2>&1 | grep -E "Status|Activity|Error" ; sleep 3
+  echo "DEEPLINK ${a%% *} -> $(adb shell dumpsys activity activities | grep -m1 -E 'mResumedActivity|topResumedActivity' | grep -oE '[a-z.]+/[A-Za-z0-9.$]+' | head -1)"
+  adb shell input keyevent KEYCODE_HOME; sleep 1
+done
+
+
 # 6. Real blocking test: quick-block an installed app, launch it, expect our block screen on top.
 ui() { adb shell uiautomator dump /sdcard/ui.xml >/dev/null 2>&1; adb shell cat /sdcard/ui.xml | grep -oE 'text="[^"]+"' | sed 's/text=//' | head -40 > "smoke/$1.txt"; echo "== UI $1 =="; cat "smoke/$1.txt"; }
 ui 04-focus-ui
@@ -65,15 +75,6 @@ fi
 echo "BLOCK TEST: $RESULT" | tee smoke/block-test.txt
 echo "== a11y ==" ; cat smoke/a11y.txt
 adb logcat -d -s MikudSmoke
-
-# 7. Deep links used by the in-app permission switches: each must open a system page (log which one).
-for a in "android.settings.ACCESSIBILITY_DETAILS_SETTINGS --es android.intent.extra.COMPONENT_NAME $PKG/com.avi.mikud.enforcement.BlockAccessibilityService" \
-         "android.settings.USAGE_ACCESS_SETTINGS -d package:$PKG" \
-         "android.settings.NOTIFICATION_LISTENER_DETAIL_SETTINGS --es android.provider.extra.NOTIFICATION_LISTENER_COMPONENT_NAME $PKG/com.avi.mikud.enforcement.NotificationBlockerService"; do
-  adb shell am start -a $a >/dev/null 2>&1; sleep 3
-  echo "DEEPLINK ${a%% *} -> $(adb shell dumpsys activity activities | grep -m1 -E 'mResumedActivity|topResumedActivity' | grep -oE '[a-z.]+/[A-Za-z0-9.$]+' | head -1)"
-  adb shell input keyevent KEYCODE_HOME; sleep 1
-done
 
 adb shell dumpsys activity services $PKG | head -40 > smoke/services.txt
 adb logcat -d > smoke/logcat.txt
