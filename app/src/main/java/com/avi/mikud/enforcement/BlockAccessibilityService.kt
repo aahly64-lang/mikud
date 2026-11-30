@@ -246,17 +246,18 @@ class BlockAccessibilityService : AccessibilityService() {
         }
         if (found) main.post {
             performGlobalAction(GLOBAL_ACTION_BACK)
-            block(pkg, d, KIND_CONTENT, goHome = false)
+            block(pkg, d, KIND_CONTENT)
         }
     }
 
     // ------------------------------------------------------------ blocking
 
-    private fun block(pkg: String, d: Decision, kind: String, goHome: Boolean = kind == KIND_APP) {
+    private fun block(pkg: String, d: Decision, kind: String) {
         val now = SystemClock.elapsedRealtime()
-        if (pkg == lastBlockPkg && now - lastBlockAt < 1500) return
+        if (pkg == lastBlockPkg && now - lastBlockAt < 1500 && BlockActivity.visible) return
         lastBlockPkg = pkg; lastBlockAt = now
-        if (goHome) performGlobalAction(GLOBAL_ACTION_HOME)
+        // Cover the app immediately. Pressing HOME first raced with the launch: the launcher could
+        // land on top of the block screen. Closing the block screen goes to the launcher instead.
         BlockActivity.show(this, pkg, d, kind)
         scope.launch {
             events.insert(BlockEventEntity(ts = System.currentTimeMillis(), pkg = pkg, kind = kind, reason = d.reason.name, profileId = d.profileId))

@@ -143,7 +143,13 @@ class BlockActivity : ComponentActivity() {
         val until: Long?, val next: NextAction, val others: Int,
     )
 
+    override fun onResume() { super.onResume(); visible = true }
+    override fun onPause() { super.onPause(); visible = false }
+
     companion object {
+        /** True while the block screen is in front; lets the service skip duplicate launches safely. */
+        @Volatile var visible = false
+
         private const val EXTRA_PKG = "pkg"
         private const val EXTRA_KIND = "kind"
         private const val EXTRA_REASON = "reason"
