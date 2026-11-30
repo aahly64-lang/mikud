@@ -79,7 +79,7 @@ fun BackupScreen(onBack: () -> Unit, vm: BackupViewModel = hiltViewModel()) {
         if (uri != null) vm.csv(uri) { e -> message = e?.let { errMap[it] } ?: okExport }
     }
     Scaffold(topBar = { ScreenTopBar(stringResource(R.string.backup_title), onBack) }) { pad ->
-        Column(Modifier.fillMaxSize().padding(pad).verticalScroll(rememberScrollState()).padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        Column(Modifier.fillMaxSize().padding(pad).verticalScroll(rememberScrollState()).padding(horizontal = 16.dp, vertical = 12.dp), verticalArrangement = Arrangement.spacedBy(20.dp)) {
             Text(stringResource(R.string.backup_explain), style = MaterialTheme.typography.bodyMedium)
             OutlinedTextField(password, { password = it }, Modifier.fillMaxWidth(), label = { Text(stringResource(R.string.backup_password)) },
                 visualTransformation = PasswordVisualTransformation(), singleLine = true)

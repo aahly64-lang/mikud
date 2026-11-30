@@ -194,7 +194,7 @@ class StatsViewModel @Inject constructor(
 fun StatsScreen(vm: StatsViewModel = hiltViewModel()) {
     val s by vm.state.collectAsStateWithLifecycle()
     LifecycleEventEffect(Lifecycle.Event.ON_RESUME) { vm.load() }
-    Column(Modifier.fillMaxSize().statusBarsPadding().verticalScroll(rememberScrollState()).padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+    Column(Modifier.fillMaxSize().statusBarsPadding().verticalScroll(rememberScrollState()).padding(horizontal = 16.dp, vertical = 12.dp), verticalArrangement = Arrangement.spacedBy(20.dp)) {
         Text(stringResource(R.string.tab_stats), style = MaterialTheme.typography.headlineMedium)
         SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth()) {
             val labels = listOf(R.string.range_day, R.string.range_week, R.string.range_month, R.string.range_year)
@@ -204,7 +204,11 @@ fun StatsScreen(vm: StatsViewModel = hiltViewModel()) {
         }
         if (!s.usageAccess) { EmptyState(stringResource(R.string.stats_need_usage)); return@Column }
         if (!s.loaded) return@Column
-        SectionCard {
+        // Hero card in the kit's inverse "ink" style, like the active-block card on the home screen.
+        val cs = MaterialTheme.colorScheme
+        androidx.compose.material3.Card(Modifier.fillMaxWidth(), shape = MaterialTheme.shapes.large,
+            colors = androidx.compose.material3.CardDefaults.cardColors(containerColor = cs.inverseSurface, contentColor = cs.inverseOnSurface)) {
+          Column(Modifier.padding(20.dp)) {
             Text(stringResource(R.string.screen_time), style = MaterialTheme.typography.labelLarge)
             Text(formatDuration(s.totalMs), style = MaterialTheme.typography.displaySmall)
             val diff = s.totalMs - s.previousTotalMs
@@ -212,7 +216,8 @@ fun StatsScreen(vm: StatsViewModel = hiltViewModel()) {
                 if (diff >= 0) stringResource(R.string.vs_previous_more, formatDuration(diff)) else stringResource(R.string.vs_previous_less, formatDuration(-diff)),
                 style = MaterialTheme.typography.bodySmall)
             if (s.range != StatsRange.DAY) Text(stringResource(R.string.daily_average, formatDuration(s.dailyAverageMs)), style = MaterialTheme.typography.bodySmall)
-            if (s.bars.isNotEmpty()) { Spacer(Modifier.height(12.dp)); BarChart(s.bars) }
+            if (s.bars.isNotEmpty()) { Spacer(Modifier.height(12.dp)); BarChart(s.bars, cs.inversePrimary) }
+          }
         }
         if (s.range == StatsRange.DAY) SectionCard(title = stringResource(R.string.by_hour)) { HourHeatmap(s.hourly) }
 
@@ -285,8 +290,8 @@ private fun Legend(color: Color, label: String, value: String) {
 }
 
 @Composable
-private fun BarChart(bars: List<Pair<String, Long>>) {
-    val color = MaterialTheme.colorScheme.primary
+private fun BarChart(bars: List<Pair<String, Long>>, barColor: androidx.compose.ui.graphics.Color? = null) {
+    val color = barColor ?: MaterialTheme.colorScheme.primary
     val max = bars.maxOf { it.second }.coerceAtLeast(1)
     val desc = bars.joinToString { "${it.first}: ${it.second / 60000}m" }
     Column(Modifier.semantics { contentDescription = desc }) {

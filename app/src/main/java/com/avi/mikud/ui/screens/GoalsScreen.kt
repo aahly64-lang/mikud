@@ -174,7 +174,7 @@ fun GoalsScreen(onBack: () -> Unit, vm: GoalsViewModel = hiltViewModel()) {
     LifecycleEventEffect(Lifecycle.Event.ON_RESUME) { vm.load() }
     var adding by remember { mutableStateOf(false) }
     Scaffold(topBar = { ScreenTopBar(stringResource(R.string.goals), onBack) }) { pad ->
-        Column(Modifier.fillMaxSize().padding(pad).verticalScroll(rememberScrollState()).padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        Column(Modifier.fillMaxSize().padding(pad).verticalScroll(rememberScrollState()).padding(horizontal = 16.dp, vertical = 12.dp), verticalArrangement = Arrangement.spacedBy(20.dp)) {
             SectionCard(title = stringResource(R.string.my_goals)) {
                 if (list.isEmpty()) Text(stringResource(R.string.goals_empty_hint), style = MaterialTheme.typography.bodySmall)
                 list.forEach { p -> GoalRow(p) { vm.delete(p.goal) } }

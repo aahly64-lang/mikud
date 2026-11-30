@@ -107,7 +107,7 @@ fun StrictScreen(onBack: () -> Unit, vm: StrictViewModel = hiltViewModel()) {
     val active = s.active && (s.until == null || now < s.until)
 
     Scaffold(topBar = { ScreenTopBar(stringResource(R.string.strict_mode), onBack) }) { pad ->
-        Column(Modifier.fillMaxSize().padding(pad).verticalScroll(rememberScrollState()).padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        Column(Modifier.fillMaxSize().padding(pad).verticalScroll(rememberScrollState()).padding(horizontal = 16.dp, vertical = 12.dp), verticalArrangement = Arrangement.spacedBy(20.dp)) {
             Text(stringResource(R.string.strict_explain), style = MaterialTheme.typography.bodyMedium)
             if (active) ActiveStrict(vm, s, now, hasPin, handle) else SetupStrict(vm, hasPin, handle)
             Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant)) {

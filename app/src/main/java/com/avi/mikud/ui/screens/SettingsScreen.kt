@@ -167,7 +167,7 @@ fun SettingsScreen(onBack: () -> Unit, go: (String) -> Unit, vm: SettingsViewMod
         dismissButton = { TextButton({ confirmDelete = false }) { Text(stringResource(R.string.cancel)) } })
 
     Scaffold(topBar = { ScreenTopBar(stringResource(R.string.settings), onBack) }) { pad ->
-        Column(Modifier.fillMaxSize().padding(pad).verticalScroll(rememberScrollState()).padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        Column(Modifier.fillMaxSize().padding(pad).verticalScroll(rememberScrollState()).padding(horizontal = 16.dp, vertical = 12.dp), verticalArrangement = Arrangement.spacedBy(20.dp)) {
             if (protectedLocked) Text(stringResource(R.string.settings_locked_hint), color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall)
             PermissionToggles(vm.perms)
             SectionCard(title = stringResource(R.string.appearance)) {

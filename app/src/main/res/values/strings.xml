@@ -520,7 +520,7 @@
     <string name="trust_request">Ask for an unlock answer</string>
     <string name="trust_request_body">Send this number to your trusted person. If they agree, they\'ll send back a 6-digit answer – type it where the PIN is asked. It works once, within an hour.</string>
     <string name="trust_request_title">Unlock request</string>
-    <string name="trust_secret_body">Give this code to your trusted person. On their phone: Mikud → Settings → Trusted person → \"I\'m a trusted person\" → add. It is shown only now.</string>
+    <string name="trust_secret_body">Give this code to your trusted person. On their phone: Mikud → Settings → Trusted person → Add person. It is shown only now.</string>
     <string name="trust_secret_title">Pairing code</string>
     <string name="trust_send">Send</string>
     <string name="trust_setup">Set up a trusted person</string>

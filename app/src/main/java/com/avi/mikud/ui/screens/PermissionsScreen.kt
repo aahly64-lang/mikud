@@ -90,7 +90,7 @@ fun PermissionsScreen(onBack: () -> Unit, vm: PermissionsViewModel = hiltViewMod
     @Suppress("UNUSED_VARIABLE") val t = tick
 
     Scaffold(topBar = { ScreenTopBar(stringResource(R.string.permissions_title), onBack) }) { pad ->
-        Column(Modifier.fillMaxSize().padding(pad).verticalScroll(rememberScrollState()).padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        Column(Modifier.fillMaxSize().padding(pad).verticalScroll(rememberScrollState()).padding(horizontal = 16.dp, vertical = 12.dp), verticalArrangement = Arrangement.spacedBy(20.dp)) {
             vm.perms.all().forEach { st ->
                 SectionCard {
                     Row(verticalAlignment = Alignment.CenterVertically) {

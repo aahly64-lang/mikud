@@ -88,7 +88,7 @@ fun QuickBlockScreen(onBack: () -> Unit, vm: QuickViewModel = hiltViewModel()) {
     val qb = snap.quickBlock?.takeIf { it.endsAt == null || now < it.endsAt }
 
     Scaffold(topBar = { ScreenTopBar(stringResource(R.string.quick_title), onBack) }) { pad ->
-        Column(Modifier.fillMaxSize().padding(pad).verticalScroll(rememberScrollState()).padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        Column(Modifier.fillMaxSize().padding(pad).verticalScroll(rememberScrollState()).padding(horizontal = 16.dp, vertical = 12.dp), verticalArrangement = Arrangement.spacedBy(20.dp)) {
             if (qb != null) {
                 SectionCard(title = stringResource(R.string.quick_running)) {
                     Text(qb.endsAt?.let { formatDuration(it - now, seconds = true) } ?: stringResource(R.string.until_stopped), style = MaterialTheme.typography.displayMedium)

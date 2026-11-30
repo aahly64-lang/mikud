@@ -156,7 +156,7 @@ fun ProfileEditorScreen(onBack: () -> Unit, vm: EditorViewModel = hiltViewModel(
             TextButton(enabled = p.name.isNotBlank(), onClick = { vm.save { r -> if (r is ActionResult.Done) onBack() else handle(r) } }) { Text(stringResource(R.string.save)) }
         }
     }) { pad ->
-        Column(Modifier.fillMaxSize().padding(pad).verticalScroll(rememberScrollState()).padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        Column(Modifier.fillMaxSize().padding(pad).verticalScroll(rememberScrollState()).padding(horizontal = 16.dp, vertical = 12.dp), verticalArrangement = Arrangement.spacedBy(20.dp)) {
             if (vm.locked) Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.tertiaryContainer)) {
                 Text(stringResource(R.string.editor_locked_hint), Modifier.padding(12.dp), style = MaterialTheme.typography.bodyMedium)
             }
