@@ -87,7 +87,7 @@ class PermissionChecker @Inject constructor(@ApplicationContext private val cont
                 Perm.ACCESSIBILITY -> {
                     val comp = ComponentName(context, BlockAccessibilityService::class.java).flattenToString()
                     // Public since Android 13; opens Mikud's own switch (only when the caller is Mikud itself).
-                    if (Build.VERSION.SDK_INT >= 33) add(Intent(Settings.ACTION_ACCESSIBILITY_DETAILS_SETTINGS).putExtra(Intent.EXTRA_COMPONENT_NAME, comp))
+                    if (Build.VERSION.SDK_INT >= 33) add(Intent("android.settings.ACCESSIBILITY_DETAILS_SETTINGS").putExtra(Intent.EXTRA_COMPONENT_NAME, comp))
                     // Older versions: the list, with Mikud highlighted where the Settings app supports it.
                     add(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS).putExtra(":settings:fragment_args_key", comp)
                         .putExtra(":settings:show_fragment_args", android.os.Bundle().apply { putString(":settings:fragment_args_key", comp) }))
