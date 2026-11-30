@@ -1,5 +1,10 @@
 package com.avi.mikud.enforcement
 
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.drawscope.Stroke
 import android.content.Context
 import android.content.Intent
 import android.os.Bundle
@@ -194,7 +199,18 @@ class BlockActivity : ComponentActivity() {
             ) {
                 Spacer(Modifier.height(24.dp))
                 val icon = remember(d.pkg) { apps.icon(d.pkg, 160) }
-                if (icon != null) Image(icon.asImageBitmap(), null, Modifier.size(80.dp).clip(CircleShape))
+                // Focus ring (design kit): app icon inside a jade ring.
+                val ring = MaterialTheme.colorScheme.primary
+                val track = MaterialTheme.colorScheme.surfaceContainerHigh
+                Box(Modifier.size(132.dp).drawBehind {
+                    val w = 6.dp.toPx()
+                    drawCircle(track, radius = size.minDimension / 2 - w / 2, style = Stroke(w))
+                    drawArc(ring, -90f, 270f, false, topLeft = Offset(w / 2, w / 2),
+                        size = Size(size.width - w, size.height - w), style = Stroke(w, cap = StrokeCap.Round))
+                }, contentAlignment = Alignment.Center) {
+                    if (icon != null) Image(icon.asImageBitmap(), null, Modifier.size(72.dp).clip(CircleShape))
+                    else Box(Modifier.size(28.dp).clip(CircleShape).background(ring))
+                }
                 Spacer(Modifier.height(16.dp))
                 Text(
                     style.title.ifBlank { stringResource(R.string.block_title, d.label) },
