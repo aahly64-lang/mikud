@@ -345,6 +345,7 @@
     <string name="perm_notif_access">Notification access</string>
     <string name="perm_notif_access_impact">Only needed to hide notifications of blocked apps.</string>
     <string name="perm_notif_impact">Status, budget and safety notifications.</string>
+    <string name="perm_toggles_hint">Android doesn\'t let any app switch these on by itself. Tap a switch and the exact system page opens; turn it on there and press Back. The switches here update automatically.</string>
     <string name="perm_usage">Usage access</string>
     <string name="perm_usage_impact">Needed for usage budgets, open limits, statistics and goals.</string>
     <string name="permissions_title">Permissions &amp; diagnostics</string>

@@ -59,6 +59,7 @@ import com.avi.mikud.ui.components.PinDialog
 import com.avi.mikud.ui.components.ScreenTopBar
 import com.avi.mikud.ui.components.SectionCard
 import com.avi.mikud.ui.components.SwitchRow
+import com.avi.mikud.ui.components.PermissionToggles
 import com.avi.mikud.ui.components.TimePickDialog
 import com.avi.mikud.ui.components.rememberActionResultHandler
 import com.avi.mikud.ui.nav.Routes
@@ -80,6 +81,7 @@ class SettingsViewModel @Inject constructor(
     private val control: ControlRepository,
     private val db: AppDatabase,
     val apps: AppsRepository,
+    val perms: com.avi.mikud.data.system.PermissionChecker,
 ) : ViewModel() {
     val settings = store.settings.stateIn(viewModelScope, SharingStarted.Eagerly, AppSettings())
     val snapshot = rules.snapshot
@@ -153,6 +155,7 @@ fun SettingsScreen(onBack: () -> Unit, go: (String) -> Unit, vm: SettingsViewMod
     Scaffold(topBar = { ScreenTopBar(stringResource(R.string.settings), onBack) }) { pad ->
         Column(Modifier.fillMaxSize().padding(pad).verticalScroll(rememberScrollState()).padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
             if (protectedLocked) Text(stringResource(R.string.settings_locked_hint), color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall)
+            PermissionToggles(vm.perms)
             SectionCard(title = stringResource(R.string.appearance)) {
                 ChipChoice(listOf(0, 1, 2), s.theme, { stringResource(when (it) { 1 -> R.string.theme_light; 2 -> R.string.theme_dark; else -> R.string.theme_system }) }) { t -> vm.update { it.copy(theme = t) } }
                 SwitchRow(stringResource(R.string.dynamic_color), s.dynamicColor, stringResource(R.string.dynamic_color_hint)) { v -> vm.update { it.copy(dynamicColor = v) } }

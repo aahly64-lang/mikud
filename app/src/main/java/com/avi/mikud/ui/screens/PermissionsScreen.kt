@@ -104,7 +104,7 @@ fun PermissionsScreen(onBack: () -> Unit, vm: PermissionsViewModel = hiltViewMod
                     Text(permImpact(st.perm), style = MaterialTheme.typography.bodySmall, modifier = Modifier.padding(top = 6.dp))
                     if (!st.granted) OutlinedButton(onClick = {
                         if (st.perm == Perm.NOTIFICATIONS_POST && Build.VERSION.SDK_INT >= 33) notif.launch(Manifest.permission.POST_NOTIFICATIONS)
-                        else runCatching { ctx.startActivity(vm.perms.settingsIntent(st.perm)) }
+                        else vm.perms.open(st.perm, st.granted)
                     }, modifier = Modifier.padding(top = 8.dp)) { Text(stringResource(R.string.open_settings)) }
                 }
             }

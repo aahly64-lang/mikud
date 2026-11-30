@@ -97,7 +97,7 @@ fun OnboardingScreen(onFinish: () -> Unit, vm: OnboardingViewModel = hiltViewMod
                     }
                     val on = vm.perms.accessibility()
                     if (on) Text(stringResource(R.string.perm_granted), color = MaterialTheme.colorScheme.primary)
-                    else Button(onClick = { ctx.startActivity(vm.perms.settingsIntent(Perm.ACCESSIBILITY)) }, enabled = accepted) {
+                    else Button(onClick = { vm.perms.open(Perm.ACCESSIBILITY, false) }, enabled = accepted) {
                         Text(stringResource(R.string.ob_open_a11y))
                     }
                     if (!on) {
@@ -117,7 +117,7 @@ fun OnboardingScreen(onFinish: () -> Unit, vm: OnboardingViewModel = hiltViewMod
                     Text(stringResource(R.string.ob_usage_title), style = MaterialTheme.typography.headlineSmall)
                     Text(stringResource(R.string.ob_usage_body))
                     if (vm.perms.usageAccess()) Text(stringResource(R.string.perm_granted), color = MaterialTheme.colorScheme.primary)
-                    else Button(onClick = { ctx.startActivity(vm.perms.settingsIntent(Perm.USAGE_ACCESS)) }) { Text(stringResource(R.string.ob_open_usage)) }
+                    else Button(onClick = { vm.perms.open(Perm.USAGE_ACCESS, false) }) { Text(stringResource(R.string.ob_open_usage)) }
                 }
                 3 -> {
                     Text(stringResource(R.string.ob_notif_title), style = MaterialTheme.typography.headlineSmall)
@@ -127,7 +127,7 @@ fun OnboardingScreen(onFinish: () -> Unit, vm: OnboardingViewModel = hiltViewMod
                     Spacer(Modifier.height(12.dp))
                     Text(stringResource(R.string.ob_battery_body))
                     if (vm.perms.batteryUnrestricted()) Text(stringResource(R.string.perm_granted), color = MaterialTheme.colorScheme.primary)
-                    else OutlinedButton(onClick = { runCatching { ctx.startActivity(vm.perms.settingsIntent(Perm.BATTERY_OPTIMIZATION)) } }) { Text(stringResource(R.string.ob_battery_button)) }
+                    else OutlinedButton(onClick = { vm.perms.open(Perm.BATTERY_OPTIMIZATION, false) }) { Text(stringResource(R.string.ob_battery_button)) }
                 }
                 4 -> {
                     Text(stringResource(R.string.ob_done_title), style = MaterialTheme.typography.headlineSmall)

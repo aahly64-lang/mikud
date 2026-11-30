@@ -345,6 +345,7 @@
     <string name="perm_notif_access">גישה להתראות</string>
     <string name="perm_notif_access_impact">נדרש רק להסתרת התראות של אפליקציות חסומות.</string>
     <string name="perm_notif_impact">התראות מצב, תקציב ובטיחות.</string>
+    <string name="perm_toggles_hint">אנדרואיד לא מאפשר לאף אפליקציה להדליק את אלה בעצמה. לוחצים על מתג, נפתח בדיוק המסך המתאים במערכת, מדליקים שם וחוזרים אחורה. המתגים כאן מתעדכנים לבד.</string>
     <string name="perm_usage">גישה לנתוני שימוש</string>
     <string name="perm_usage_impact">נדרש לתקציבי שימוש, מגבלת פתיחות, סטטיסטיקות ויעדים.</string>
     <string name="permissions_title">הרשאות ואבחון</string>

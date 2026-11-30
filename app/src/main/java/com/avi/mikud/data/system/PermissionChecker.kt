@@ -76,6 +76,43 @@ class PermissionChecker @Inject constructor(@ApplicationContext private val cont
             else Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:${context.packageName}"))
     }.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
 
+    /**
+     * Opens the system page for one permission, as close to Mikud's own switch as this Android
+     * version allows (Android never lets an app flip these itself). Falls back to broader pages.
+     */
+    fun open(p: Perm, granted: Boolean): Boolean {
+        val pkgUri = Uri.parse("package:${context.packageName}")
+        val candidates = buildList {
+            when (p) {
+                Perm.ACCESSIBILITY -> {
+                    if (Build.VERSION.SDK_INT >= 30) add(Intent("android.settings.ACCESSIBILITY_DETAILS_SETTINGS")
+                        .putExtra(Intent.EXTRA_COMPONENT_NAME, ComponentName(context, BlockAccessibilityService::class.java).flattenToString()))
+                    add(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS))
+                }
+                Perm.USAGE_ACCESS -> { add(Intent(Settings.ACTION_USAGE_ACCESS_SETTINGS, pkgUri)); add(Intent(Settings.ACTION_USAGE_ACCESS_SETTINGS)) }
+                Perm.NOTIFICATION_ACCESS -> {
+                    if (Build.VERSION.SDK_INT >= 30) add(Intent(Settings.ACTION_NOTIFICATION_LISTENER_DETAIL_SETTINGS)
+                        .putExtra(Settings.EXTRA_NOTIFICATION_LISTENER_COMPONENT_NAME, ComponentName(context, NotificationBlockerService::class.java).flattenToString()))
+                    add(Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS))
+                }
+                Perm.NOTIFICATIONS_POST -> add(Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS).putExtra(Settings.EXTRA_APP_PACKAGE, context.packageName))
+                Perm.BATTERY_OPTIMIZATION -> {
+                    // The direct "allow" dialog only works for granting; turning it back off is done in the list.
+                    if (!granted) add(Intent(Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS, pkgUri))
+                    add(Intent(Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS))
+                }
+                Perm.EXACT_ALARMS -> if (Build.VERSION.SDK_INT >= 31) add(Intent(Settings.ACTION_REQUEST_SCHEDULE_EXACT_ALARM, pkgUri))
+            }
+            add(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, pkgUri))
+        }
+        for (i in candidates) {
+            try { context.startActivity(i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)); return true } catch (_: Exception) { }
+        }
+        return false
+    }
+
+    fun openAppDetails() { runCatching { context.startActivity(appDetailsIntent()) } }
+
     fun appDetailsIntent(): Intent = Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:${context.packageName}")).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
 
     fun notificationManager(): NotificationManager = context.getSystemService(NotificationManager::class.java)

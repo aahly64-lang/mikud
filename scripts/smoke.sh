@@ -66,6 +66,15 @@ echo "BLOCK TEST: $RESULT" | tee smoke/block-test.txt
 echo "== a11y ==" ; cat smoke/a11y.txt
 adb logcat -d -s MikudSmoke
 
+# 7. Deep links used by the in-app permission switches: each must open a system page (log which one).
+for a in "android.settings.ACCESSIBILITY_DETAILS_SETTINGS --es android.intent.extra.COMPONENT_NAME $PKG/com.avi.mikud.enforcement.BlockAccessibilityService" \
+         "android.settings.USAGE_ACCESS_SETTINGS -d package:$PKG" \
+         "android.settings.NOTIFICATION_LISTENER_DETAIL_SETTINGS --es android.provider.extra.NOTIFICATION_LISTENER_COMPONENT_NAME $PKG/com.avi.mikud.enforcement.NotificationBlockerService"; do
+  adb shell am start -a $a >/dev/null 2>&1; sleep 3
+  echo "DEEPLINK ${a%% *} -> $(adb shell dumpsys activity activities | grep -m1 -E 'mResumedActivity|topResumedActivity' | grep -oE '[a-z.]+/[A-Za-z0-9.$]+' | head -1)"
+  adb shell input keyevent KEYCODE_HOME; sleep 1
+done
+
 adb shell dumpsys activity services $PKG | head -40 > smoke/services.txt
 adb logcat -d > smoke/logcat.txt
 # Only real app crashes: "FATAL EXCEPTION" lines (AndroidRuntime start/stop noise from adb shell tools is ignored).
