@@ -1,0 +1,36 @@
+name: Toolchain snapshot
+# Packs the Android SDK pieces + Gradle dependency cache so builds can also be reproduced offline.
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  snapshot:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 17
+      - name: Resolve dependencies (compile may fail, that's fine)
+        run: |
+          chmod +x gradlew
+          ./gradlew :app:assembleDebug :app:testDebugUnitTest --no-daemon --continue || true
+      - name: Pack
+        run: |
+          SDK=$ANDROID_HOME
+          ls $SDK/platforms $SDK/build-tools
+          mkdir -p out
+          tar -C $SDK -czf out/android-sdk.tgz platforms/android-35 build-tools/35.0.0 build-tools/34.0.0 licenses
+          tar -C $HOME/.gradle -czf out/gradle-cache.tgz caches/modules-2 wrapper/dists
+          ls -la out
+      - uses: softprops/action-gh-release@v2
+        with:
+          tag_name: toolchain
+          name: toolchain (dev only)
+          prerelease: true
+          make_latest: false
+          files: out/*

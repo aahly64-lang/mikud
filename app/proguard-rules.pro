@@ -1,0 +1,3 @@
+-keepattributes *Annotation*, InnerClasses
+-keep,includedescriptorclasses class com.avi.mikud.**$$serializer { *; }
+-keepclassmembers class com.avi.mikud.** { *** Companion; }
