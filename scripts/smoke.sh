@@ -51,12 +51,15 @@ ui 04-focus-ui
 
 # 6b. Trusted-person screen: More → Trusted person → both choices.
 tap_text() {
+  for try in 1 2 3 4 5; do
   adb shell uiautomator dump /sdcard/ui.xml >/dev/null 2>&1
-  B=$(adb shell cat /sdcard/ui.xml | grep -oE "text=\"$1\"[^>]*bounds=\"\[[0-9]+,[0-9]+\]\[[0-9]+,[0-9]+\]\"" | head -1 | grep -oE '\[[0-9]+,[0-9]+\]\[[0-9]+,[0-9]+\]' | tr -d '[]' | tr ',' ' ')
-  if [ -n "$B" ]; then set -- $(echo $B | sed 's/\]\[/ /'); adb shell input tap $(( ($1+$3)/2 )) $(( ($2+$4)/2 )); return 0; fi
-  echo "tap_text: '$1' not found"; return 1
+  B=$(adb shell cat /sdcard/ui.xml | grep -oE "text=\"$1\"[^>]*bounds=\"\[[0-9]+,[0-9]+\]\[[0-9]+,[0-9]+\]\"" | head -1 | grep -oE '\[[0-9]+,[0-9]+\]\[[0-9]+,[0-9]+\]' | sed -E 's/\[([0-9]+),([0-9]+)\]\[([0-9]+),([0-9]+)\]/\1 \2 \3 \4/')
+  if [ -n "$B" ]; then set -- $B; adb shell input tap $(( ($1+$3)/2 )) $(( ($2+$4)/2 )); return 0; fi
+  sleep 2
+  done
+  echo "tap_text: '$1' not found; on screen:"; adb shell cat /sdcard/ui.xml | grep -oE '(text|content-desc)="[^"]+"[^>]*bounds="[^"]+"' | head -30; return 1
 }
-adb shell am start -n $PKG/com.avi.mikud.MainActivity >/dev/null 2>&1; sleep 2
+adb shell am start -n $PKG/com.avi.mikud.MainActivity >/dev/null 2>&1; sleep 5
 TRUST=failed
 if tap_text "More" && sleep 2 && tap_text "Trusted person"; then
   shot 04b-trust 3; ui 04b-trust-ui
