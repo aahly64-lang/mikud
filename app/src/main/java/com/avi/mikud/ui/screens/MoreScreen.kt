@@ -10,6 +10,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Apps
 import androidx.compose.material.icons.filled.Backup
+import androidx.compose.material.icons.filled.Handshake
 import androidx.compose.material.icons.filled.EmojiEvents
 import androidx.compose.material.icons.filled.HelpOutline
 import androidx.compose.material.icons.filled.Lock
@@ -33,6 +34,7 @@ import com.avi.mikud.ui.nav.Routes
 fun MoreScreen(go: (String) -> Unit) {
     val items: List<Triple<Int, ImageVector, String>> = listOf(
         Triple(R.string.strict_mode, Icons.Default.Lock, Routes.STRICT),
+        Triple(R.string.trust_title, Icons.Default.Handshake, Routes.TRUST),
         Triple(R.string.pomodoro, Icons.Default.Timer, Routes.FOCUS),
         Triple(R.string.goals, Icons.Default.EmojiEvents, Routes.GOALS),
         Triple(R.string.manage_apps, Icons.Default.Apps, Routes.APPS),

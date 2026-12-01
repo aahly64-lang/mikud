@@ -48,6 +48,24 @@ done
 # 6. Real blocking test: quick-block an installed app, launch it, expect our block screen on top.
 ui() { adb shell uiautomator dump /sdcard/ui.xml >/dev/null 2>&1; adb shell cat /sdcard/ui.xml | grep -oE 'text="[^"]+"' | sed 's/text=//' | head -40 > "smoke/$1.txt"; echo "== UI $1 =="; cat "smoke/$1.txt"; }
 ui 04-focus-ui
+
+# 6b. Trusted-person screen: More → Trusted person → both choices.
+tap_text() {
+  adb shell uiautomator dump /sdcard/ui.xml >/dev/null 2>&1
+  B=$(adb shell cat /sdcard/ui.xml | grep -oE "text=\"$1\"[^>]*bounds=\"\[[0-9]+,[0-9]+\]\[[0-9]+,[0-9]+\]\"" | head -1 | grep -oE '\[[0-9]+,[0-9]+\]\[[0-9]+,[0-9]+\]' | tr -d '[]' | tr ',' ' ')
+  if [ -n "$B" ]; then set -- $(echo $B | sed 's/\]\[/ /'); adb shell input tap $(( ($1+$3)/2 )) $(( ($2+$4)/2 )); return 0; fi
+  echo "tap_text: '$1' not found"; return 1
+}
+adb shell am start -n $PKG/com.avi.mikud.MainActivity >/dev/null 2>&1; sleep 2
+TRUST=failed
+if tap_text "More" && sleep 2 && tap_text "Trusted person"; then
+  shot 04b-trust 3; ui 04b-trust-ui
+  tap_text "I want a trusted person"; shot 04c-trust-mine 2; ui 04c-trust-mine-ui
+  tap_text "I'm someone's trusted person"; shot 04d-trust-theirs 2; ui 04d-trust-theirs-ui
+  grep -q "Ask the person to send you" smoke/04d-trust-theirs-ui.txt && grep -q "Write your name" smoke/04c-trust-mine-ui.txt && TRUST=passed
+fi
+echo "TRUST SCREEN: $TRUST"
+adb shell input keyevent KEYCODE_BACK; sleep 1; adb shell input keyevent KEYCODE_HOME; sleep 1
 TARGET=""
 for p in com.google.android.youtube com.android.chrome com.android.camera2 com.android.gallery3d; do
   if adb shell pm path $p | grep -q package; then TARGET=$p; break; fi

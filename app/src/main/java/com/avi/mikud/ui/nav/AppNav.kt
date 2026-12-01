@@ -58,6 +58,7 @@ object Routes {
     const val BACKUP = "backup"
     const val HELP = "help"
     const val APPS = "apps"
+    const val TRUST = "trust"
     const val ONBOARDING = "onboarding"
 }
 
@@ -126,6 +127,7 @@ fun AppNav(onboardingDone: Boolean, startAction: String?, onActionHandled: () ->
             composable(Routes.BACKUP) { BackupScreen(back) }
             composable(Routes.HELP) { HelpScreen(back) }
             composable(Routes.APPS) { AppsScreen(back) }
+            composable(Routes.TRUST) { com.avi.mikud.ui.screens.TrustScreen(back) }
         }
     }
 }

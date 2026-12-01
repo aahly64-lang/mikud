@@ -316,13 +316,42 @@ class ControlRepository @Inject constructor(
 
     suspend fun trustEnabled(): Boolean = store.getSecret("trust") != null
 
-    /** Creates the shared secret to hand to the trusted person. Replacing an existing one needs the PIN. */
-    suspend fun setupTrust(pin: String?): Pair<ActionResult, String?> {
+    suspend fun trustName(): String = store.getString("trust_name").orEmpty()
+
+    /**
+     * Creates (or replaces) the shared secret and returns the pairing text for QR / WhatsApp.
+     * Replacing an existing one ("pair again") revokes the old one, needs the PIN and is refused while a
+     * protected block runs – otherwise losing the code on purpose would be a way out.
+     */
+    suspend fun setupTrust(pin: String?, name: String): Pair<ActionResult, String?> {
         if (trustEnabled()) pinGate(pin)?.let { return it to null }
+        if (rules.protectionActive()) return protectedResult to null
         val secret = com.avi.mikud.domain.security.TrustCodes.newSecret()
         store.putSecret("trust", secret)
-        log("TRUST", "set")
-        return ActionResult.Done to secret
+        store.putString("trust_challenge", null)
+        store.putString("trust_name", name.trim().take(30))
+        log("TRUST", "paired")
+        return ActionResult.Done to com.avi.mikud.domain.security.TrustLinks.pairText(secret, name)
+    }
+
+    /** The message to send for an early release: the request with this pairing's id. Null without a trusted person. */
+    suspend fun trustRequestMessage(challenge: String): String? {
+        val secret = store.getSecret("trust") ?: return null
+        return com.avi.mikud.domain.security.TrustLinks.requestText(secret, challenge)
+    }
+
+    /** Trusted-person side: who is asking, and the answer to send back. */
+    sealed interface TrustAnswer {
+        data class Ok(val name: String, val answer: String) : TrustAnswer
+        data object NotARequest : TrustAnswer
+        data object UnknownPerson : TrustAnswer
+    }
+
+    suspend fun answerRequest(text: String): TrustAnswer {
+        val r = com.avi.mikud.domain.security.TrustLinks.parseRequest(text) ?: return TrustAnswer.NotARequest
+        val who = trustedFor().firstOrNull { com.avi.mikud.domain.security.TrustLinks.pairId(it.second) == r.pairId }
+            ?: return TrustAnswer.UnknownPerson
+        return TrustAnswer.Ok(who.first, com.avi.mikud.domain.security.TrustCodes.answer(who.second, r.challenge))
     }
 
     suspend fun removeTrust(pin: String?): ActionResult {
@@ -357,11 +386,14 @@ class ControlRepository @Inject constructor(
     suspend fun trustedFor(): List<Pair<String, String>> =
         store.getSecret("trusted_for")?.lines()?.mapNotNull { l -> l.split('|').takeIf { it.size == 2 }?.let { it[0] to it[1] } } ?: emptyList()
 
-    suspend fun addTrustedFor(name: String, secretInput: String): Boolean {
-        val s = com.avi.mikud.domain.security.TrustCodes.normalizeSecret(secretInput) ?: return false
+    /** Returns null when added, or "bad" (not a code) / "own" (this phone's own code – that would be a way out). */
+    suspend fun addTrustedFor(name: String, secretInput: String): String? {
+        val s = com.avi.mikud.domain.security.TrustCodes.normalizeSecret(secretInput) ?: return "bad"
+        if (s == store.getSecret("trust")) return "own"
         val list = trustedFor().filter { it.second != s } + (name.replace('|', ' ').trim().ifEmpty { "?" } to s)
         store.putSecret("trusted_for", list.joinToString("\n") { "${it.first}|${it.second}" })
-        return true
+        log("TRUST", "trusted for someone")
+        return null
     }
 
     suspend fun removeTrustedFor(secret: String) {

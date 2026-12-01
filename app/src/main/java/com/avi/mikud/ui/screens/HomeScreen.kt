@@ -244,6 +244,9 @@ fun HomeScreen(go: (String) -> Unit, vm: HomeViewModel = hiltViewModel()) {
             }
         }
 
+        // Trusted person: easy to find, says whether early release is possible.
+        if (s.loaded) TrustEntryCard(go)
+
         // Screen time
         if (s.usageAccess) SectionCard(title = stringResource(R.string.home_screen_time_today)) {
             Text(formatDuration(s.todayMs), style = MaterialTheme.typography.displaySmall)

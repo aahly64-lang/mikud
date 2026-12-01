@@ -1,7 +1,37 @@
 package com.avi.mikud.ui.screens
 
 import android.content.Intent
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.IntrinsicSize
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
+import androidx.compose.material3.Button
+import androidx.compose.material3.Card
+import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.Scaffold
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.text.style.TextAlign
+import com.avi.mikud.domain.security.TrustLinks
+import com.avi.mikud.ui.components.QrImage
+import com.avi.mikud.ui.components.ScreenTopBar
+import com.avi.mikud.ui.components.clipboardText
+import com.avi.mikud.ui.components.rememberQrScanner
+import com.avi.mikud.ui.components.shareText
+import com.avi.mikud.ui.components.shareWhatsApp
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.padding
@@ -46,82 +76,180 @@ import javax.inject.Inject
 @HiltViewModel
 class TrustViewModel @Inject constructor(private val control: ControlRepository) : ViewModel() {
     val enabled = MutableStateFlow(false)
+    val name = MutableStateFlow("")
     val trustedFor = MutableStateFlow<List<Pair<String, String>>>(emptyList())
-    fun load() = viewModelScope.launch { enabled.value = control.trustEnabled(); trustedFor.value = control.trustedFor() }
-    fun setup(pin: String?, done: (ActionResult, String?) -> Unit) = viewModelScope.launch { val (r, s) = control.setupTrust(pin); load(); done(r, s) }
+    fun load() = viewModelScope.launch {
+        enabled.value = control.trustEnabled(); trustedFor.value = control.trustedFor(); name.value = control.trustName()
+    }
+    fun setup(pin: String?, myName: String, done: (ActionResult, String?) -> Unit) =
+        viewModelScope.launch { val (r, s) = control.setupTrust(pin, myName); load(); done(r, s) }
     fun remove(pin: String?, done: (ActionResult) -> Unit) = viewModelScope.launch { done(control.removeTrust(pin)); load() }
-    fun challenge(done: (String) -> Unit) = viewModelScope.launch { done(control.newTrustChallenge()) }
-    fun addFor(name: String, code: String, done: (Boolean) -> Unit) = viewModelScope.launch { done(control.addTrustedFor(name, code)); load() }
+    /** Keeps the request that was already sent (valid for an hour), so reopening the dialog doesn't break it. */
+    fun request(done: (challenge: String, message: String?) -> Unit) = viewModelScope.launch {
+        val c = control.currentTrustChallenge() ?: control.newTrustChallenge()
+        done(c, control.trustRequestMessage(c))
+    }
+    fun addFor(name: String, code: String, done: (String?) -> Unit) = viewModelScope.launch { done(control.addTrustedFor(name, code)); load() }
     fun removeFor(secret: String) = viewModelScope.launch { control.removeTrustedFor(secret); load() }
+    fun answer(text: String, done: (ControlRepository.TrustAnswer) -> Unit) = viewModelScope.launch { done(control.answerRequest(text)) }
     suspend fun hasPin() = control.hasPin()
     fun unlockProtection(answer: String, done: (ActionResult) -> Unit) = viewModelScope.launch { done(control.unlockProtection(answer)) }
     fun setProtection(on: Boolean, done: (ActionResult) -> Unit) = viewModelScope.launch { done(control.setBlockProtection(on)) }
     fun protectionActive() = control.protectionActive()
 }
 
-private fun share(ctx: android.content.Context, text: String) {
-    ctx.startActivity(Intent.createChooser(Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, text), null)
-        .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+/** Entry on Home, Settings and More: where the trusted person lives, with its state in one line. */
+@Composable
+fun TrustEntryCard(go: (String) -> Unit, vm: TrustViewModel = hiltViewModel()) {
+    androidx.lifecycle.compose.LifecycleEventEffect(androidx.lifecycle.Lifecycle.Event.ON_RESUME) { vm.load() }
+    val enabled by vm.enabled.collectAsStateWithLifecycle()
+    val forList by vm.trustedFor.collectAsStateWithLifecycle()
+    Card(Modifier.fillMaxWidth().clickable { go(com.avi.mikud.ui.nav.Routes.TRUST) }, shape = MaterialTheme.shapes.large,
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainer)) {
+        Row(Modifier.padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
+            Text("🤝", style = MaterialTheme.typography.headlineMedium)
+            Spacer(Modifier.width(12.dp))
+            Column(Modifier.weight(1f)) {
+                Text(stringResource(R.string.trust_title), style = MaterialTheme.typography.titleMedium)
+                Text(stringResource(when {
+                    enabled -> R.string.trust_entry_on
+                    forList.isNotEmpty() -> R.string.trust_entry_for
+                    else -> R.string.trust_entry_off
+                }), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
+            Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, null)
+        }
+    }
 }
 
 @Composable
-fun TrustCard(vm: TrustViewModel = hiltViewModel()) {
+private fun BigChoice(emoji: String, title: String, sub: String, selected: Boolean, modifier: Modifier, onClick: () -> Unit) {
+    val cs = MaterialTheme.colorScheme
+    Card(modifier.clickable(onClick = onClick), shape = MaterialTheme.shapes.large,
+        colors = CardDefaults.cardColors(containerColor = if (selected) cs.primaryContainer else cs.surfaceContainer,
+            contentColor = if (selected) cs.onPrimaryContainer else cs.onSurface),
+        border = if (selected) androidx.compose.foundation.BorderStroke(2.dp, cs.primary) else null) {
+        Column(Modifier.padding(14.dp).fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally) {
+            Text(emoji, style = MaterialTheme.typography.displaySmall)
+            Text(title, style = MaterialTheme.typography.titleSmall, textAlign = TextAlign.Center)
+            Text(sub, style = MaterialTheme.typography.bodySmall, textAlign = TextAlign.Center)
+        }
+    }
+}
+
+@Composable
+private fun Steps(vararg steps: String) {
+    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        steps.forEachIndexed { i, t ->
+            Row(verticalAlignment = Alignment.Top) {
+                Box(Modifier.size(26.dp).clip(CircleShape).background(MaterialTheme.colorScheme.primary), contentAlignment = Alignment.Center) {
+                    Text("${i + 1}", color = MaterialTheme.colorScheme.onPrimary, style = MaterialTheme.typography.labelLarge)
+                }
+                Spacer(Modifier.width(10.dp))
+                Text(t, style = MaterialTheme.typography.bodyMedium, modifier = Modifier.padding(top = 2.dp))
+            }
+        }
+    }
+}
+
+/**
+ * The trusted-person screen: two big choices ("I want a trusted person" / "I'm someone's trusted person"),
+ * each with 1-2-3 steps. Pairing by QR or WhatsApp; requests and answers are pasted as whole messages.
+ */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun TrustScreen(onBack: () -> Unit, vm: TrustViewModel = hiltViewModel()) {
     val ctx = LocalContext.current
     LaunchedEffect(Unit) { vm.load() }
     val enabled by vm.enabled.collectAsStateWithLifecycle()
+    val savedName by vm.name.collectAsStateWithLifecycle()
     val forList by vm.trustedFor.collectAsStateWithLifecycle()
     val (handle, resultUi) = rememberActionResultHandler()
     resultUi()
-    var secretShown by remember { mutableStateOf<String?>(null) }
-    var challenge by remember { mutableStateOf<String?>(null) }
-    var askPin by remember { mutableStateOf<String?>(null) } // "setup" | "remove"
-    var adding by remember { mutableStateOf(false) }
-    var answerFor by remember { mutableStateOf<Pair<String, String>?>(null) }
     val scope = androidx.compose.runtime.rememberCoroutineScope()
+    var mode by rememberSaveable { mutableStateOf<String?>(null) } // "mine" | "theirs"
+    LaunchedEffect(enabled, forList) { if (mode == null && (enabled || forList.isNotEmpty())) mode = if (enabled || forList.isEmpty()) "mine" else "theirs" }
+    var pairing by rememberSaveable { mutableStateOf<String?>(null) }
+    var myName by rememberSaveable { mutableStateOf("") }
+    LaunchedEffect(savedName) { if (myName.isEmpty()) myName = savedName }
+    var askPin by remember { mutableStateOf<String?>(null) } // "setup" | "remove"
+    var release by remember { mutableStateOf(false) }
+    var addPair by remember { mutableStateOf<TrustLinks.Pair?>(null) }
+    var typing by remember { mutableStateOf(false) }
+    var approve by remember { mutableStateOf<ControlRepository.TrustAnswer.Ok?>(null) }
+    var approved by remember { mutableStateOf(false) }
+    var manualFor by remember { mutableStateOf<Pair<String, String>?>(null) }
+    var notice by remember { mutableStateOf<Int?>(null) }
+    val locked = vm.protectionActive()
 
-    secretShown?.let { s ->
-        val text = stringResource(R.string.trust_share_secret, TrustCodes.pretty(s))
-        AlertDialog(onDismissRequest = { secretShown = null }, title = { Text(stringResource(R.string.trust_secret_title)) },
-            text = { Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                Text(stringResource(R.string.trust_secret_body))
-                Text(TrustCodes.pretty(s), style = MaterialTheme.typography.headlineSmall, fontFamily = FontFamily.Monospace)
-            } },
-            confirmButton = { TextButton({ share(ctx, text) }) { Text(stringResource(R.string.share)) } },
-            dismissButton = { TextButton({ secretShown = null }) { Text(stringResource(R.string.done)) } })
+    fun handleText(text: String?) {
+        if (text.isNullOrBlank()) { notice = R.string.trust_nothing_found; return }
+        TrustLinks.parsePair(text)?.let { addPair = it; return }
+        vm.answer(text) { r ->
+            when (r) {
+                is ControlRepository.TrustAnswer.Ok -> { approved = false; approve = r }
+                ControlRepository.TrustAnswer.UnknownPerson -> notice = R.string.trust_unknown_person
+                ControlRepository.TrustAnswer.NotARequest -> notice = R.string.trust_nothing_found
+            }
+        }
     }
-    challenge?.let { c ->
-        val text = stringResource(R.string.trust_share_request, c)
-        AlertDialog(onDismissRequest = { challenge = null }, title = { Text(stringResource(R.string.trust_request_title)) },
-            text = { Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                Text(c, style = MaterialTheme.typography.displaySmall, fontFamily = FontFamily.Monospace)
-                Text(stringResource(R.string.trust_request_body))
-            } },
-            confirmButton = { TextButton({ share(ctx, text) }) { Text(stringResource(R.string.trust_send)) } },
-            dismissButton = { TextButton({ challenge = null }) { Text(stringResource(R.string.done)) } })
+    val scan = rememberQrScanner { handleText(it) }
+
+    if (release) ProtectionReleaseDialog(onDismiss = { release = false })
+    notice?.let { n ->
+        AlertDialog(onDismissRequest = { notice = null }, text = { Text(stringResource(n)) },
+            confirmButton = { TextButton({ notice = null }) { Text(stringResource(R.string.ok)) } })
     }
     askPin?.let { what ->
         PinDialog(stringResource(R.string.enter_current_pin), onDismiss = { askPin = null }) { p ->
             askPin = null
-            if (what == "remove") vm.remove(p, handle) else vm.setup(p) { r, s -> if (s != null) secretShown = s else handle(r) }
+            if (what == "remove") vm.remove(p, handle) else vm.setup(p, myName) { r, s -> if (s != null) pairing = s else handle(r) }
         }
     }
-    if (adding) {
-        var name by remember { mutableStateOf("") }
-        var code by remember { mutableStateOf("") }
-        var bad by remember { mutableStateOf(false) }
-        AlertDialog(onDismissRequest = { adding = false }, title = { Text(stringResource(R.string.trust_add_for)) },
+    addPair?.let { pr ->
+        var name by remember(pr) { mutableStateOf(pr.name.orEmpty()) }
+        var err by remember(pr) { mutableStateOf<String?>(null) }
+        AlertDialog(onDismissRequest = { addPair = null }, title = { Text(stringResource(R.string.trust_add_title)) },
             text = { Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text(stringResource(R.string.trust_add_body))
                 OutlinedTextField(name, { name = it.take(30) }, label = { Text(stringResource(R.string.trust_person_name)) }, singleLine = true)
-                OutlinedTextField(code, { code = it.take(24); bad = false }, label = { Text(stringResource(R.string.trust_their_code)) }, singleLine = true, isError = bad)
-                if (bad) Text(stringResource(R.string.trust_bad_code), color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall)
+                err?.let { Text(stringResource(if (it == "own") R.string.trust_own_code else R.string.trust_bad_code), color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall) }
             } },
-            confirmButton = { TextButton({ vm.addFor(name, code) { ok -> if (ok) adding = false else bad = true } }) { Text(stringResource(R.string.save)) } },
-            dismissButton = { TextButton({ adding = false }) { Text(stringResource(R.string.cancel)) } })
+            confirmButton = { TextButton({ vm.addFor(name, pr.secret) { e -> if (e == null) { addPair = null; notice = R.string.trust_added } else err = e } }) { Text(stringResource(R.string.save)) } },
+            dismissButton = { TextButton({ addPair = null }) { Text(stringResource(R.string.cancel)) } })
     }
-    answerFor?.let { (name, secret) ->
+    if (typing) {
+        var code by remember { mutableStateOf("") }
+        AlertDialog(onDismissRequest = { typing = false }, title = { Text(stringResource(R.string.trust_type_title)) },
+            text = { Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text(stringResource(R.string.trust_type_body), style = MaterialTheme.typography.bodySmall)
+                OutlinedTextField(code, { code = it.take(200) }, singleLine = false, minLines = 2)
+            } },
+            confirmButton = { TextButton({ typing = false; handleText(code) }) { Text(stringResource(R.string.ok)) } },
+            dismissButton = { TextButton({ typing = false }) { Text(stringResource(R.string.cancel)) } })
+    }
+    approve?.let { a ->
+        AlertDialog(onDismissRequest = { approve = null },
+            title = { Text(stringResource(R.string.trust_approve_title, a.name)) },
+            text = { Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                if (!approved) Text(stringResource(R.string.trust_approve_body, a.name))
+                else {
+                    Text(stringResource(R.string.trust_answer_is))
+                    Text(a.answer, style = MaterialTheme.typography.displaySmall, fontFamily = FontFamily.Monospace)
+                    Button({ shareWhatsApp(ctx, ctx.getString(R.string.trust_answer_msg, a.answer) + "\n" + TrustLinks.answerText(a.answer)) },
+                        Modifier.fillMaxWidth()) { Text(stringResource(R.string.trust_send_back)) }
+                }
+            } },
+            confirmButton = {
+                if (!approved) TextButton({ approved = true }) { Text(stringResource(R.string.trust_approve)) }
+                else TextButton({ approve = null }) { Text(stringResource(R.string.done)) }
+            },
+            dismissButton = { if (!approved) TextButton({ approve = null }) { Text(stringResource(R.string.trust_decline)) } })
+    }
+    manualFor?.let { (name, secret) ->
         var req by remember { mutableStateOf("") }
         val ans = req.filter { it.isDigit() }.takeIf { it.length == 6 }?.let { TrustCodes.answer(secret, it) }
-        AlertDialog(onDismissRequest = { answerFor = null }, title = { Text(stringResource(R.string.trust_answer_title, name)) },
+        AlertDialog(onDismissRequest = { manualFor = null }, title = { Text(stringResource(R.string.trust_answer_title, name)) },
             text = { Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 OutlinedTextField(req, { req = it.filter { c -> c.isDigit() }.take(6) }, label = { Text(stringResource(R.string.trust_their_request)) }, singleLine = true)
                 if (ans != null) {
@@ -129,36 +257,85 @@ fun TrustCard(vm: TrustViewModel = hiltViewModel()) {
                     Text(ans, style = MaterialTheme.typography.displaySmall, fontFamily = FontFamily.Monospace)
                 }
             } },
-            confirmButton = { TextButton({ answerFor = null }) { Text(stringResource(R.string.done)) } })
+            confirmButton = { TextButton({ manualFor = null }) { Text(stringResource(R.string.done)) } })
     }
 
-    SectionCard(title = stringResource(R.string.trust_title)) {
-        Text(stringResource(R.string.trust_hint), style = MaterialTheme.typography.bodySmall)
-        if (!enabled) {
-            OutlinedButton({ vm.setup(null) { r, s -> if (s != null) secretShown = s else handle(r) } }, Modifier.padding(top = 6.dp)) { Text(stringResource(R.string.trust_setup)) }
-        } else {
-            Text(stringResource(R.string.trust_is_set), style = MaterialTheme.typography.bodyMedium, modifier = Modifier.padding(top = 6.dp))
-            OutlinedButton({ vm.challenge { challenge = it } }) { Text(stringResource(R.string.trust_request)) }
-            Row {
-                TextButton({ scope.launch { if (vm.hasPin()) askPin = "setup" else vm.setup(null) { r, s -> if (s != null) secretShown = s else handle(r) } } }) { Text(stringResource(R.string.trust_new_code)) }
-                TextButton({ scope.launch { if (vm.hasPin()) askPin = "remove" else vm.remove(null, handle) } }) { Text(stringResource(R.string.trust_remove)) }
+    Scaffold(topBar = { ScreenTopBar(stringResource(R.string.trust_title), onBack) }) { pad ->
+        Column(Modifier.padding(pad).fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp),
+            verticalArrangement = Arrangement.spacedBy(14.dp)) {
+            Text(stringResource(R.string.trust_intro), style = MaterialTheme.typography.bodyMedium)
+            Row(horizontalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.height(IntrinsicSize.Max)) {
+                BigChoice("🙋", stringResource(R.string.trust_choice_mine), stringResource(R.string.trust_choice_mine_sub), mode == "mine",
+                    Modifier.weight(1f).fillMaxHeight()) { mode = "mine" }
+                BigChoice("🤝", stringResource(R.string.trust_choice_theirs), stringResource(R.string.trust_choice_theirs_sub), mode == "theirs",
+                    Modifier.weight(1f).fillMaxHeight()) { mode = "theirs" }
             }
-        }
-        Text(stringResource(R.string.trust_for_title), style = MaterialTheme.typography.titleSmall, modifier = Modifier.padding(top = 12.dp))
-        Text(stringResource(R.string.trust_for_hint), style = MaterialTheme.typography.bodySmall)
-        forList.forEach { pair ->
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Text("🤝 ${pair.first}", Modifier.weight(1f))
-                TextButton({ answerFor = pair }) { Text(stringResource(R.string.trust_make_answer)) }
-                IconButton({ vm.removeFor(pair.second) }) { Icon(Icons.Default.Close, stringResource(R.string.remove)) }
+
+            if (mode == "mine") {
+                val p = pairing
+                if (p != null) SectionCard(title = stringResource(R.string.trust_pair_now)) {
+                    Steps(stringResource(R.string.trust_pair_step1), stringResource(R.string.trust_pair_step2), stringResource(R.string.trust_pair_step3))
+                    Box(Modifier.fillMaxWidth().padding(vertical = 8.dp), contentAlignment = Alignment.Center) { QrImage(p) }
+                    Button({ shareWhatsApp(ctx, ctx.getString(R.string.trust_pair_msg, myName.ifBlank { "?" }) + "\n" + p) }, Modifier.fillMaxWidth()) {
+                        Text(stringResource(R.string.trust_send_whatsapp))
+                    }
+                    TextButton({ shareText(ctx, ctx.getString(R.string.trust_pair_msg, myName.ifBlank { "?" }) + "\n" + p) }) { Text(stringResource(R.string.trust_share_other)) }
+                    Text(stringResource(R.string.trust_pair_once), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    OutlinedButton({ pairing = null }, Modifier.fillMaxWidth()) { Text(stringResource(R.string.trust_pair_done)) }
+                } else if (!enabled) SectionCard(title = stringResource(R.string.trust_how_title)) {
+                    Steps(stringResource(R.string.trust_mine_step1), stringResource(R.string.trust_mine_step2), stringResource(R.string.trust_mine_step3))
+                    OutlinedTextField(myName, { myName = it.take(30) }, label = { Text(stringResource(R.string.trust_my_name)) }, singleLine = true,
+                        modifier = Modifier.fillMaxWidth().padding(top = 8.dp))
+                    if (locked) Text(stringResource(R.string.trust_locked_now), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error)
+                    Button({ vm.setup(null, myName) { r, s -> if (s != null) pairing = s else handle(r) } }, Modifier.fillMaxWidth(),
+                        enabled = myName.isNotBlank() && !locked) { Text(stringResource(R.string.trust_make_pairing)) }
+                } else {
+                    SectionCard(title = stringResource(R.string.trust_connected)) {
+                        Text(stringResource(R.string.trust_release_how), style = MaterialTheme.typography.bodyMedium)
+                        Button({ release = true }, Modifier.fillMaxWidth().padding(top = 8.dp)) { Text(stringResource(R.string.trust_ask_release)) }
+                    }
+                    SectionCard(title = stringResource(R.string.trust_lost_title)) {
+                        Text(stringResource(R.string.trust_repair_hint), style = MaterialTheme.typography.bodySmall)
+                        if (locked) Text(stringResource(R.string.trust_locked_now), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error,
+                            modifier = Modifier.padding(top = 4.dp))
+                        OutlinedTextField(myName, { myName = it.take(30) }, label = { Text(stringResource(R.string.trust_my_name)) }, singleLine = true,
+                            modifier = Modifier.fillMaxWidth().padding(top = 6.dp), enabled = !locked)
+                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.padding(top = 6.dp)) {
+                            OutlinedButton({ scope.launch { if (vm.hasPin()) askPin = "setup" else vm.setup(null, myName) { r, s -> if (s != null) pairing = s else handle(r) } } },
+                                enabled = !locked && myName.isNotBlank()) { Text(stringResource(R.string.trust_repair)) }
+                            TextButton({ scope.launch { if (vm.hasPin()) askPin = "remove" else vm.remove(null, handle) } }, enabled = !locked) {
+                                Text(stringResource(R.string.trust_remove))
+                            }
+                        }
+                    }
+                }
             }
+
+            if (mode == "theirs") {
+                SectionCard(title = stringResource(R.string.trust_how_title)) {
+                    Steps(stringResource(R.string.trust_theirs_step1), stringResource(R.string.trust_theirs_step2), stringResource(R.string.trust_theirs_step3))
+                    Button(scan, Modifier.fillMaxWidth().padding(top = 8.dp)) { Text(stringResource(R.string.trust_scan)) }
+                    Button({ handleText(clipboardText(ctx)) }, Modifier.fillMaxWidth()) { Text(stringResource(R.string.trust_paste)) }
+                    TextButton({ typing = true }) { Text(stringResource(R.string.trust_type)) }
+                }
+                SectionCard(title = stringResource(R.string.trust_for_title)) {
+                    if (forList.isEmpty()) Text(stringResource(R.string.trust_for_empty), style = MaterialTheme.typography.bodySmall)
+                    forList.forEach { pair ->
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Text("🤝 ${pair.first}", Modifier.weight(1f), style = MaterialTheme.typography.bodyLarge)
+                            TextButton({ manualFor = pair }) { Text(stringResource(R.string.trust_make_answer)) }
+                            IconButton({ vm.removeFor(pair.second) }) { Icon(Icons.Default.Close, stringResource(R.string.remove)) }
+                        }
+                    }
+                }
+            }
+            Spacer(Modifier.height(24.dp))
         }
-        OutlinedButton({ adding = true }) { Text(stringResource(R.string.trust_add_for)) }
     }
 }
 
 /**
- * Early release of block protection: a 6-digit request for the trusted person, and a field for their answer.
+ * Early release of block protection: send the request (WhatsApp), paste or type the answer.
  * Without a trusted person, explains that the block has to run to its end.
  */
 @Composable
@@ -166,21 +343,26 @@ fun ProtectionReleaseDialog(onDismiss: () -> Unit, vm: TrustViewModel = hiltView
     val ctx = LocalContext.current
     LaunchedEffect(Unit) { vm.load() }
     val enabled by vm.enabled.collectAsStateWithLifecycle()
+    val name by vm.name.collectAsStateWithLifecycle()
     var challenge by remember { mutableStateOf<String?>(null) }
+    var message by remember { mutableStateOf<String?>(null) }
     var answer by remember { mutableStateOf("") }
     var wrong by remember { mutableStateOf(false) }
-    LaunchedEffect(enabled) { if (enabled && challenge == null) vm.challenge { challenge = it } }
+    LaunchedEffect(enabled) { if (enabled && challenge == null) vm.request { c, m -> challenge = c; message = m } }
     AlertDialog(
         onDismissRequest = onDismiss,
         title = { Text(stringResource(R.string.protect_release_title)) },
         text = {
-            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 if (!enabled) Text(stringResource(R.string.protect_no_trusted))
                 else {
-                    Text(stringResource(R.string.protect_release_body))
-                    challenge?.let { Text(it, style = MaterialTheme.typography.displaySmall, fontFamily = FontFamily.Monospace) }
+                    Steps(stringResource(R.string.release_step1), stringResource(R.string.release_step2), stringResource(R.string.release_step3))
+                    Button({ message?.let { shareWhatsApp(ctx, ctx.getString(R.string.trust_request_msg, name.ifBlank { "?" }) + "\n" + it) } },
+                        Modifier.fillMaxWidth(), enabled = message != null) { Text(stringResource(R.string.trust_send_whatsapp)) }
+                    challenge?.let { Text(stringResource(R.string.release_code, it), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant) }
                     OutlinedTextField(answer, { answer = it.filter { c -> c.isDigit() }.take(6); wrong = false },
                         label = { Text(stringResource(R.string.protect_answer)) }, singleLine = true, isError = wrong)
+                    TextButton({ TrustLinks.parseAnswer(clipboardText(ctx).orEmpty())?.let { answer = it; wrong = false } }) { Text(stringResource(R.string.release_paste)) }
                     if (wrong) Text(stringResource(R.string.err_pin_wrong), color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall)
                 }
             }
@@ -190,9 +372,7 @@ fun ProtectionReleaseDialog(onDismiss: () -> Unit, vm: TrustViewModel = hiltView
                 Text(stringResource(R.string.protect_release))
             } else TextButton(onDismiss) { Text(stringResource(R.string.ok)) }
         },
-        dismissButton = {
-            if (enabled) TextButton({ challenge?.let { share(ctx, ctx.getString(R.string.trust_share_request, it)) } }) { Text(stringResource(R.string.trust_send)) }
-        },
+        dismissButton = { if (enabled) TextButton(onDismiss) { Text(stringResource(R.string.cancel)) } },
     )
 }
 
