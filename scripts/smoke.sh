@@ -65,7 +65,7 @@ shot 04b-trust 1; ui 04b-trust-ui
 if grep -q "Parent mode" smoke/04b-trust-ui.txt; then
   tap_text "I'm the parent"; shot 04c-trust-mine 2; ui 04c-trust-mine-ui
   tap_text "This is my child's phone"; shot 04d-trust-theirs 2; ui 04d-trust-theirs-ui
-  grep -q "On the parent's phone" smoke/04d-trust-theirs-ui.txt && grep -q "Write your name and your email" smoke/04c-trust-mine-ui.txt && TRUST=passed
+  grep -q "Type the 6 digits here" smoke/04d-trust-theirs-ui.txt && grep -q "Write your name and your email" smoke/04c-trust-mine-ui.txt && TRUST=passed
 fi
 echo "PARENT MODE SCREEN: $TRUST"
 adb shell input keyevent KEYCODE_BACK; sleep 1; adb shell input keyevent KEYCODE_HOME; sleep 1
