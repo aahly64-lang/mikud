@@ -187,12 +187,20 @@ class BlockAccessibilityService : AccessibilityService() {
 
     private var lastEscapeCheck = 0L
 
+    private var pendingEscape: Runnable? = null
+
     private fun maybeGuardEscape(pkg: String) {
         if (pkg !in EscapeGuard.PACKAGES) return
         val now = SystemClock.elapsedRealtime()
-        if (now - lastEscapeCheck < 400) return
-        lastEscapeCheck = now
-        worker.post { guardEscape(pkg) }
+        if (now - lastEscapeCheck >= 400) {
+            lastEscapeCheck = now
+            worker.post { guardEscape(pkg) }
+        }
+        // Always also check once things settle: pages built in steps (Compose Settings) finish after the first events.
+        pendingEscape?.let { worker.removeCallbacks(it) }
+        val r = Runnable { guardEscape(pkg) }
+        pendingEscape = r
+        worker.postDelayed(r, 700)
     }
 
     /**
