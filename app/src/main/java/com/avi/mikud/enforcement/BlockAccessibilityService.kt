@@ -236,8 +236,8 @@ class BlockAccessibilityService : AccessibilityService() {
             if (labels.any { txt.contains(it) }) {
                 if (installer) hit = true else {
                     val r = android.graphics.Rect(); n.getBoundsInScreen(r)
-                    // Mikud's own pages show its name as the page header, near the top.
-                    if (r.top in 0 until (h * 0.4).toInt()) hit = true
+                    // Mikud's own pages show its name in the header area (upper part; Android 14 app info puts it at ~43%).
+                    if (r.top in 0 until (h * 0.6).toInt()) hit = true
                 }
             }
             for (i in 0 until n.childCount) runCatching { n.getChild(i) }.getOrNull()?.let { stack.add(it) }
