@@ -206,15 +206,25 @@ class BlockAccessibilityService : AccessibilityService() {
         val installer = EscapeGuard.isInstaller(pkg)
         val h = resources.displayMetrics.heightPixels
         val labels = EscapeGuard.labels(this)
-        val hit = labels.any { label ->
-            runCatching { root.findAccessibilityNodeInfosByText(label) }.getOrNull().orEmpty().any { n ->
-                if (installer) true else {
+        // Walk the tree ourselves: Compose-based Settings (Android 14 "SPA") may expose the name
+        // as text or as content description, which findAccessibilityNodeInfosByText can miss.
+        var hit = false
+        val stack = ArrayDeque<android.view.accessibility.AccessibilityNodeInfo>()
+        stack.add(root)
+        var visited = 0
+        while (stack.isNotEmpty() && visited < 800 && !hit) {
+            val n = stack.removeLast(); visited++
+            val txt = (n.text?.toString().orEmpty() + " " + n.contentDescription?.toString().orEmpty())
+            if (labels.any { txt.contains(it) }) {
+                if (installer) hit = true else {
                     val r = android.graphics.Rect(); n.getBoundsInScreen(r)
                     // Mikud's own pages show its name as the page header, near the top.
-                    r.top in 0 until (h * 0.4).toInt()
+                    if (r.top in 0 until (h * 0.4).toInt()) hit = true
                 }
             }
+            for (i in 0 until n.childCount) runCatching { n.getChild(i) }.getOrNull()?.let { stack.add(it) }
         }
+        android.util.Log.d("MikudGuard", "pkg=$pkg visited=$visited hit=$hit")
         if (!hit) return
         main.post {
             performGlobalAction(if (installer) GLOBAL_ACTION_BACK else GLOBAL_ACTION_HOME)

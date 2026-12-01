@@ -81,6 +81,8 @@ if [ "$RESULT" = passed ]; then
   sleep 6
   TOP=$(adb shell dumpsys activity activities | grep -m1 -E 'mResumedActivity|topResumedActivity')
   echo "after opening app info: $TOP"
+  adb logcat -d -s MikudGuard | tail -5
+  adb shell uiautomator dump /sdcard/ui2.xml >/dev/null 2>&1; adb shell cat /sdcard/ui2.xml | grep -oE '(text|content-desc)="[^"]+"' | head -20
   if echo "$TOP" | grep -q "com.android.settings"; then GUARD=failed; else GUARD=passed; fi
 fi
 echo "GUARD TEST: $GUARD"
