@@ -83,6 +83,7 @@ fun AppNav(onboardingDone: Boolean, startAction: String?, onActionHandled: () ->
         when (startAction) {
             MainActivity.ACTION_QUICK_BLOCK -> { nav.navigate(Routes.QUICK); onActionHandled() }
             MainActivity.ACTION_FOCUS -> { nav.navigate(Routes.FOCUS); onActionHandled() }
+            MainActivity.ACTION_TRUST -> { nav.navigate(Routes.TRUST); onActionHandled() }
         }
     }
 

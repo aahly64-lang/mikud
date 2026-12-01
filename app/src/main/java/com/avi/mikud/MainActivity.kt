@@ -41,5 +41,6 @@ class MainActivity : ComponentActivity() {
     companion object {
         const val ACTION_QUICK_BLOCK = "com.avi.mikud.QUICK_BLOCK"
         const val ACTION_FOCUS = "com.avi.mikud.FOCUS"
+        const val ACTION_TRUST = "com.avi.mikud.TRUST"
     }
 }
