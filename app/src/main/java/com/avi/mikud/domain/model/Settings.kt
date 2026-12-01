@@ -33,6 +33,10 @@ data class AppSettings(
     val blockProtection: Boolean = true,
     /** A trusted person approved loosening until this time. */
     val protectionUnlockedUntil: Long = 0,
+    /** Parent mode: "" (not used), "parent" (this is the parent's phone) or "child" (this phone is supervised). */
+    val familyRole: String = "",
+    /** Child phone: free time approved by the parent – blocks (except the adult filter) are off until then. */
+    val familyReleaseUntil: Long = 0,
     val statsExcluded: Set<String> = emptySet(),
     val trackAppUsage: Boolean = true,
     val trackWebsites: Boolean = true,

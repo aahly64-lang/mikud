@@ -9,6 +9,7 @@ import com.avi.mikud.domain.engine.AdultFilter
 import com.avi.mikud.domain.engine.BlockingEngine
 import com.avi.mikud.domain.engine.CalendarSpec
 import com.avi.mikud.domain.engine.EngineState
+import com.avi.mikud.domain.engine.withFamilyRelease
 import com.avi.mikud.domain.model.AppSettings
 import com.avi.mikud.domain.model.PomodoroRun
 import com.avi.mikud.domain.model.Profile
@@ -114,13 +115,19 @@ class RuleStore @Inject constructor(
             purchaseProtection = snap.settings.purchaseProtection,
             supportedBrowsers = BrowserSupport.URL_BAR_IDS.keys,
             allBrowsers = apps.browsers,
-        )
+        ).withFamilyRelease(snap.settings.familyReleaseUntil)
     }
+
+    /** This phone is supervised by a parent (parent mode, child side). */
+    fun childMode(): Boolean = snapshot.value.settings.familyRole == "child"
 
     /** Block protection is in force: on, something is blocking, and no trusted approval window is open. */
     fun protectionActive(now: Long = System.currentTimeMillis()): Boolean {
         val snap = snapshot.value
-        if (!snap.loaded || !snap.settings.blockProtection || now < snap.settings.protectionUnlockedUntil) return false
+        if (!snap.loaded || now < snap.settings.protectionUnlockedUntil) return false
+        // A supervised child's phone is always protected; only the parent (backup password / email code) opens it.
+        if (snap.settings.familyRole == "child") return true
+        if (!snap.settings.blockProtection) return false
         return anythingBlocking(engineState(now, snap))
     }
 

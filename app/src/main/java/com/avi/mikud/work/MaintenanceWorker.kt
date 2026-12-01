@@ -46,10 +46,13 @@ class MaintenanceWorker @AssistedInject constructor(
     private val widgets: WidgetUpdater,
     private val clock: ClockGuard,
     private val apps: com.avi.mikud.data.system.AppsRepository,
+    private val family: com.avi.mikud.data.family.FamilyRepository,
 ) : CoroutineWorker(ctx, params) {
 
     override suspend fun doWork(): Result {
         val snap = rules.awaitLoaded()
+        // Parent mode: keep the backup password and any open request in sync.
+        if (snap.settings.familyRole == "child") runCatching { family.sync() }
         val st = rules.engineState(snap = snap)
         val cal = st.calendar
         val now = st.now

@@ -52,6 +52,7 @@ class BlockAccessibilityService : AccessibilityService() {
     @Inject lateinit var events: EventDao
     @Inject lateinit var store: StateStore
     @Inject lateinit var notifier: Notifier
+    @Inject lateinit var family: com.avi.mikud.data.family.FamilyRepository
 
     private val main = Handler(Looper.getMainLooper())
     private lateinit var workerThread: HandlerThread
@@ -110,6 +111,17 @@ class BlockAccessibilityService : AccessibilityService() {
         ContextCompat.registerReceiver(this, packageReceiver, pf, ContextCompat.RECEIVER_NOT_EXPORTED)
         main.postDelayed(tick, TICK_MS)
         main.post(heartbeat)
+        // Parent mode (child phone): while a release request is open, ask the server every 15 s.
+        scope.launch {
+            while (true) {
+                kotlinx.coroutines.delay(15_000)
+                if (!rules.childMode() || !family.hasOpenRequest()) continue
+                when (runCatching { family.sync() }.getOrNull()) {
+                    "approved" -> notifier.post(com.avi.mikud.work.Notifier.CH_ALERTS, 21, getString(R.string.fam_approved_title), getString(R.string.fam_approved_body))
+                    "denied" -> notifier.post(com.avi.mikud.work.Notifier.CH_ALERTS, 21, getString(R.string.fam_denied_title), null)
+                }
+            }
+        }
         notifier.cancelServiceWarning()
     }
 

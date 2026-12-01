@@ -128,7 +128,7 @@ fun AppNav(onboardingDone: Boolean, startAction: String?, onActionHandled: () ->
             composable(Routes.BACKUP) { BackupScreen(back) }
             composable(Routes.HELP) { HelpScreen(back) }
             composable(Routes.APPS) { AppsScreen(back) }
-            composable(Routes.TRUST) { com.avi.mikud.ui.screens.TrustScreen(back) }
+            composable(Routes.TRUST) { com.avi.mikud.ui.screens.FamilyScreen(back) }
         }
     }
 }

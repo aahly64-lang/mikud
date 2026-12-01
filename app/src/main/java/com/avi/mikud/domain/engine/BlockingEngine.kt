@@ -93,6 +93,13 @@ data class AdultFilter(
     }
 }
 
+/**
+ * Free time approved by a parent: profiles, quick block and focus don't block until [until].
+ * The adult filter and purchase protection stay on – they are the parent's baseline, not a "block".
+ */
+fun EngineState.withFamilyRelease(until: Long): EngineState =
+    if (now < until) copy(profiles = emptyList(), quickBlock = null, pomodoro = null) else this
+
 class BlockingEngine {
 
     // ---------------------------------------------------------------- apps
