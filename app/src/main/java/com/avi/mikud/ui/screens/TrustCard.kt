@@ -54,6 +54,9 @@ class TrustViewModel @Inject constructor(private val control: ControlRepository)
     fun addFor(name: String, code: String, done: (Boolean) -> Unit) = viewModelScope.launch { done(control.addTrustedFor(name, code)); load() }
     fun removeFor(secret: String) = viewModelScope.launch { control.removeTrustedFor(secret); load() }
     suspend fun hasPin() = control.hasPin()
+    fun unlockProtection(answer: String, done: (ActionResult) -> Unit) = viewModelScope.launch { done(control.unlockProtection(answer)) }
+    fun setProtection(on: Boolean, done: (ActionResult) -> Unit) = viewModelScope.launch { done(control.setBlockProtection(on)) }
+    fun protectionActive() = control.protectionActive()
 }
 
 private fun share(ctx: android.content.Context, text: String) {
@@ -151,5 +154,77 @@ fun TrustCard(vm: TrustViewModel = hiltViewModel()) {
             }
         }
         OutlinedButton({ adding = true }) { Text(stringResource(R.string.trust_add_for)) }
+    }
+}
+
+/**
+ * Early release of block protection: a 6-digit request for the trusted person, and a field for their answer.
+ * Without a trusted person, explains that the block has to run to its end.
+ */
+@Composable
+fun ProtectionReleaseDialog(onDismiss: () -> Unit, vm: TrustViewModel = hiltViewModel()) {
+    val ctx = LocalContext.current
+    LaunchedEffect(Unit) { vm.load() }
+    val enabled by vm.enabled.collectAsStateWithLifecycle()
+    var challenge by remember { mutableStateOf<String?>(null) }
+    var answer by remember { mutableStateOf("") }
+    var wrong by remember { mutableStateOf(false) }
+    LaunchedEffect(enabled) { if (enabled && challenge == null) vm.challenge { challenge = it } }
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text(stringResource(R.string.protect_release_title)) },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                if (!enabled) Text(stringResource(R.string.protect_no_trusted))
+                else {
+                    Text(stringResource(R.string.protect_release_body))
+                    challenge?.let { Text(it, style = MaterialTheme.typography.displaySmall, fontFamily = FontFamily.Monospace) }
+                    OutlinedTextField(answer, { answer = it.filter { c -> c.isDigit() }.take(6); wrong = false },
+                        label = { Text(stringResource(R.string.protect_answer)) }, singleLine = true, isError = wrong)
+                    if (wrong) Text(stringResource(R.string.err_pin_wrong), color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall)
+                }
+            }
+        },
+        confirmButton = {
+            if (enabled) TextButton({ vm.unlockProtection(answer) { r -> if (r is ActionResult.Done) onDismiss() else wrong = true } }, enabled = answer.length == 6) {
+                Text(stringResource(R.string.protect_release))
+            } else TextButton(onDismiss) { Text(stringResource(R.string.ok)) }
+        },
+        dismissButton = {
+            if (enabled) TextButton({ challenge?.let { share(ctx, ctx.getString(R.string.trust_share_request, it)) } }) { Text(stringResource(R.string.trust_send)) }
+        },
+    )
+}
+
+/** Block protection + uninstall protection (device admin), with the trusted-person early release. */
+@Composable
+fun ProtectionCard(settingsOn: Boolean, vm: TrustViewModel = hiltViewModel()) {
+    val ctx = LocalContext.current
+    val (handle, resultUi) = rememberActionResultHandler()
+    resultUi()
+    var tick by remember { mutableStateOf(0) }
+    androidx.lifecycle.compose.LifecycleEventEffect(androidx.lifecycle.Lifecycle.Event.ON_RESUME) { tick++ }
+    @Suppress("UNUSED_VARIABLE") val t = tick
+    var release by remember { mutableStateOf(false) }
+    if (release) ProtectionReleaseDialog(onDismiss = { release = false })
+    val active = vm.protectionActive()
+    val admin = com.avi.mikud.enforcement.MikudDeviceAdmin.isActive(ctx)
+
+    SectionCard(title = stringResource(R.string.protect_title)) {
+        com.avi.mikud.ui.components.SwitchRow(stringResource(R.string.protect_switch), settingsOn, stringResource(R.string.protect_hint)) { on ->
+            vm.setProtection(on, handle)
+        }
+        if (active) {
+            Text(stringResource(R.string.protect_active_now), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.primary,
+                modifier = Modifier.padding(top = 4.dp))
+            OutlinedButton({ release = true }) { Text(stringResource(R.string.protect_ask_trusted)) }
+        }
+        Text(stringResource(R.string.admin_title), style = MaterialTheme.typography.titleSmall, modifier = Modifier.padding(top = 12.dp))
+        Text(stringResource(if (admin) R.string.admin_on else R.string.admin_off), style = MaterialTheme.typography.bodySmall)
+        if (!admin) OutlinedButton({ runCatching { ctx.startActivity(com.avi.mikud.enforcement.MikudDeviceAdmin.activateIntent(ctx)) } }) {
+            Text(stringResource(R.string.admin_activate))
+        }
+        Text(stringResource(R.string.protect_honest), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = Modifier.padding(top = 8.dp))
     }
 }

@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- No policies: Mikud never locks, wipes or controls the device. Admin status only prevents silent uninstall. -->
+<device-admin>
+    <uses-policies />
+</device-admin>

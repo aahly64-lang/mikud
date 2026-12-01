@@ -6,6 +6,12 @@
     <string name="add">הוסף</string>
     <string name="add_goal">הוסף יעד</string>
     <string name="add_time_range">+ הוסף טווח שעות</string>
+    <string name="admin_activate">הפעל הגנה מפני מחיקה</string>
+    <string name="admin_disable_warning">ביטול ההגנה יאפשר למחוק את מיקוד.</string>
+    <string name="admin_explanation">מונע מחיקה של מיקוד בטעות או בדחף של רגע. מיקוד לא מקבל שום שליטה על הטלפון: הוא לא יכול לנעול, למחוק או לשנות שום דבר.</string>
+    <string name="admin_off">כבויה – אפשר למחוק את מיקוד בכל רגע.</string>
+    <string name="admin_on">פועלת – אי אפשר למחוק את מיקוד עד שמבטלים אותה בהגדרות (והמסך הזה נסגר בזמן חסימה).</string>
+    <string name="admin_title">הגנה מפני מחיקה</string>
     <string name="adult_confirm_pin">הקלד שוב את הקוד</string>
     <string name="adult_custom">דומיינים נוספים לחסימה (אחד בכל שורה)</string>
     <string name="adult_enter_pin_change">הקלד PIN כדי להקל במסנן</string>
@@ -166,6 +172,7 @@
     <string name="err_pin_missing">לא הוגדר קוד PIN.</string>
     <string name="err_pin_required">נדרש קוד PIN.</string>
     <string name="err_pin_wrong">קוד שגוי.</string>
+    <string name="err_protected">יש חסימה פעילה והגנת החסימה פועלת, ולכן אי אפשר לעצור, להקל או למחוק אותה עד שהיא נגמרת. שחרור מוקדם רק באישור של האדם המהימן.</string>
     <string name="essential_apps">אפליקציות חיוניות</string>
     <string name="essential_hint">לעולם לא נחסמות בשום פרופיל (טלפון, הודעות, ניווט, בנק, אימות דו-שלבי…). אפליקציית הטלפון, חירום ומסכי מערכת תמיד מותרים.</string>
     <string name="essentials_locked">מצב מחמיר: אפשר להסיר אפליקציות חיוניות אבל לא להוסיף.</string>
@@ -382,6 +389,18 @@
     <string name="privacy_summary">כל הנתונים נשארים בטלפון. בלי חשבון, בלי שרתים, בלי מעקב.</string>
     <string name="productive">מועיל</string>
     <string name="profile_name">שם הפרופיל</string>
+    <string name="protect_active_now">פעילה עכשיו – עד שהחסימה הנוכחית תיגמר.</string>
+    <string name="protect_answer">התשובה שלו (6 ספרות)</string>
+    <string name="protect_ask_trusted">בקש אישור מאדם מהימן</string>
+    <string name="protect_guard_toast">מיקוד מוגן בזמן חסימה</string>
+    <string name="protect_hint">בזמן חסימה: אי אפשר לערוך, להשהות, לכבות או למחוק פרופיל פעיל; אי אפשר לעצור חסימה מהירה או פוקוס; אי אפשר להקל בהגדרות; ומסכי מיקוד בהגדרות הטלפון (עצירה בכוח, הסרה, נגישות) נסגרים. אפשר לכבות את ההגנה רק כשאין חסימה.</string>
+    <string name="protect_honest" formatted="false">בכנות: אי אפשר לנעול אפליקציה ב-100%. הפעלה מחדש במצב בטוח או איפוס להגדרות יצרן תמיד עוקפים הכול – זה כלל של אנדרואיד שנועד להגן על בעל הטלפון.</string>
+    <string name="protect_no_trusted">לא הוגדר אדם מהימן, ולכן החסימה תימשך עד הסוף. אפשר להגדיר אדם מהימן בהגדרות ← אדם מהימן (כשאין חסימה פעילה).</string>
+    <string name="protect_release">שחרר</string>
+    <string name="protect_release_body">שלח את המספר לאדם המהימן. אם הוא מסכים, הקלד את התשובה בת 6 הספרות שלו. אחר כך יהיו לך 15 דקות לשנות או לעצור חסימות.</string>
+    <string name="protect_release_title">שחרור מוקדם</string>
+    <string name="protect_switch">נעל חסימות עד שהן נגמרות</string>
+    <string name="protect_title">הגנת חסימה</string>
     <string name="purchase_enter_pin_off">הקלד PIN כדי לכבות את ההגנה מרכישות</string>
     <string name="purchase_hint">חוסם קניית אפליקציות ורכישות בתוך אפליקציות (מטבעות, מנויים) דרך Google Play. כיבוי דורש PIN. זה ניסיון מיטבי: גוגל עלולה לשנות את החלון הזה, ורכישות באתרים או בחנויות אחרות לא מכוסות. להגנה מלאה כדאי לחסום גם את אפליקציית Play בפרופיל.</string>
     <string name="purchase_switch">סגור את חלון התשלום של Google Play</string>

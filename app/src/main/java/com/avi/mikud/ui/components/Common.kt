@@ -148,6 +148,7 @@ fun EmptyState(text: String) {
 @Composable
 fun rememberActionResultHandler(): Pair<(ActionResult) -> Unit, @Composable () -> Unit> {
     var shown by remember { mutableStateOf<ActionResult?>(null) }
+    var trustRelease by remember { mutableStateOf(false) }
     val handler: (ActionResult) -> Unit = { r -> if (r !is ActionResult.Done) shown = r }
     val ui: @Composable () -> Unit = {
         shown?.let { r ->
@@ -157,9 +158,12 @@ fun rememberActionResultHandler(): Pair<(ActionResult) -> Unit, @Composable () -
                 is ActionResult.Error -> errorText(r.message)
                 ActionResult.Done -> ""
             }
+            val isProtected = r is ActionResult.Error && r.message == "protected"
             AlertDialog(onDismissRequest = { shown = null }, confirmButton = { TextButton({ shown = null }) { Text(stringResource(R.string.ok)) } },
+                dismissButton = if (isProtected) ({ TextButton({ shown = null; trustRelease = true }) { Text(stringResource(R.string.protect_ask_trusted)) } }) else null,
                 title = { Text(stringResource(if (r is ActionResult.Cooldown) R.string.cooldown_title else R.string.locked_title)) }, text = { Text(text) })
         }
+        if (trustRelease) com.avi.mikud.ui.screens.ProtectionReleaseDialog(onDismiss = { trustRelease = false })
     }
     return handler to ui
 }
@@ -171,6 +175,7 @@ fun errorText(code: String): String = when {
     code == "pin_required" -> stringResource(R.string.err_pin_required)
     code == "pin_wrong" -> stringResource(R.string.err_pin_wrong)
     code == "pin_missing" -> stringResource(R.string.err_pin_missing)
+    code == "protected" -> stringResource(R.string.err_protected)
     code.startsWith("pin_locked:") -> stringResource(R.string.err_pin_locked, formatTime(code.substringAfter(':').toLongOrNull() ?: 0))
     else -> code
 }

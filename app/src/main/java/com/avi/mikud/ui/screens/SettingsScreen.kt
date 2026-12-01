@@ -89,6 +89,8 @@ class SettingsViewModel @Inject constructor(
     fun update(f: (AppSettings) -> AppSettings) = viewModelScope.launch { store.updateSettings(f) }
     fun locked(lock: StrictLock): Boolean {
         val s = snapshot.value.strict
+        // Block protection: nothing can be loosened while a block runs.
+        if (rules.protectionActive()) return true
         return rules.engine.strictActive(s, System.currentTimeMillis()) && lock in s.locks
     }
     fun setPin(pin: String?, current: String?, onResult: (ActionResult) -> Unit) = viewModelScope.launch { onResult(control.setPin(pin, current)) }
@@ -170,6 +172,7 @@ fun SettingsScreen(onBack: () -> Unit, go: (String) -> Unit, vm: SettingsViewMod
         Column(Modifier.fillMaxSize().padding(pad).verticalScroll(rememberScrollState()).padding(horizontal = 16.dp, vertical = 12.dp), verticalArrangement = Arrangement.spacedBy(20.dp)) {
             if (protectedLocked) Text(stringResource(R.string.settings_locked_hint), color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall)
             PermissionToggles(vm.perms)
+            ProtectionCard(s.blockProtection)
             SectionCard(title = stringResource(R.string.appearance)) {
                 ChipChoice(listOf(0, 1, 2), s.theme, { stringResource(when (it) { 1 -> R.string.theme_light; 2 -> R.string.theme_dark; else -> R.string.theme_system }) }) { t -> vm.update { it.copy(theme = t) } }
                 SwitchRow(stringResource(R.string.dynamic_color), s.dynamicColor, stringResource(R.string.dynamic_color_hint)) { v -> vm.update { it.copy(dynamicColor = v) } }

@@ -73,6 +73,17 @@ if [ -n "$TARGET" ]; then
   if grep -q "BlockActivity" smoke/resumed.txt; then RESULT=passed; else RESULT=failed; fi
 fi
 echo "BLOCK TEST: $RESULT" | tee smoke/block-test.txt
+
+# 8. Block protection: with the quick block still running, Mikud's App info must be closed by the guard.
+GUARD=skipped
+if [ "$RESULT" = passed ]; then
+  adb shell am start -a android.settings.APPLICATION_DETAILS_SETTINGS -d package:$PKG >/dev/null 2>&1
+  sleep 6
+  TOP=$(adb shell dumpsys activity activities | grep -m1 -E 'mResumedActivity|topResumedActivity')
+  echo "after opening app info: $TOP"
+  if echo "$TOP" | grep -q "com.android.settings"; then GUARD=failed; else GUARD=passed; fi
+fi
+echo "GUARD TEST: $GUARD"
 echo "== a11y ==" ; cat smoke/a11y.txt
 adb logcat -d -s MikudSmoke
 
@@ -82,4 +93,5 @@ adb logcat -d > smoke/logcat.txt
 grep -E "FATAL EXCEPTION" -A 30 smoke/logcat.txt > smoke/crashes.txt || true
 if [ -s smoke/crashes.txt ]; then echo "CRASH FOUND"; head -60 smoke/crashes.txt; exit 1; fi
 if [ "$RESULT" = failed ]; then echo "BLOCK TEST FAILED"; exit 1; fi
+if [ "$GUARD" = failed ]; then echo "GUARD TEST FAILED"; exit 1; fi
 echo "no crashes"

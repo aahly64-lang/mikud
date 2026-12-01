@@ -6,6 +6,12 @@
     <string name="add">Add</string>
     <string name="add_goal">Add goal</string>
     <string name="add_time_range">+ Add time range</string>
+    <string name="admin_activate">Turn on uninstall protection</string>
+    <string name="admin_disable_warning">Turning this off allows Mikud to be uninstalled.</string>
+    <string name="admin_explanation">Prevents uninstalling Mikud by accident or on impulse. Mikud gets no control over your phone: it can\'t lock, wipe or change anything.</string>
+    <string name="admin_off">Off – Mikud can be uninstalled at any time.</string>
+    <string name="admin_on">On – Mikud can\'t be uninstalled until this is switched off in Settings (which is closed during blocks).</string>
+    <string name="admin_title">Uninstall protection</string>
     <string name="adult_confirm_pin">Enter the PIN again</string>
     <string name="adult_custom">Extra domains to block (one per line)</string>
     <string name="adult_enter_pin_change">Enter PIN to loosen the filter</string>
@@ -166,6 +172,7 @@
     <string name="err_pin_missing">No PIN is set.</string>
     <string name="err_pin_required">A PIN is required.</string>
     <string name="err_pin_wrong">Wrong PIN.</string>
+    <string name="err_protected">A block is running and block protection is on, so it can\'t be stopped, loosened or deleted until it ends. Early release only with your trusted person\'s approval.</string>
     <string name="essential_apps">Essential apps</string>
     <string name="essential_hint">Never blocked by any profile (phone, messages, maps, banking, 2FA…). The phone app, emergency and system screens are always allowed.</string>
     <string name="essentials_locked">Strict Mode: you can remove essential apps but not add new ones.</string>
@@ -382,6 +389,18 @@
     <string name="privacy_summary">All data stays on this phone. No account, no servers, no tracking.</string>
     <string name="productive">Productive</string>
     <string name="profile_name">Profile name</string>
+    <string name="protect_active_now">Active now – until the current block ends.</string>
+    <string name="protect_answer">Their answer (6 digits)</string>
+    <string name="protect_ask_trusted">Ask trusted person</string>
+    <string name="protect_guard_toast">Mikud is protected while a block is running</string>
+    <string name="protect_hint">While a block runs: profiles in use can\'t be edited, paused, turned off or deleted; quick block and focus can\'t be stopped; settings can\'t be loosened; and Mikud\'s pages in the phone settings (force stop, uninstall, accessibility) are closed. Can only be turned off when nothing is blocking.</string>
+    <string name="protect_honest" formatted="false">Honestly: no app can be 100% locked. Restarting in safe mode or a factory reset always gets around it – that is an Android rule meant to protect the phone\'s owner.</string>
+    <string name="protect_no_trusted">No trusted person is set, so the block runs until its end. You can set one up in Settings → Trusted person (when no block is running).</string>
+    <string name="protect_release">Release</string>
+    <string name="protect_release_body">Send this number to your trusted person. If they agree, type their 6-digit answer. You\'ll then have 15 minutes to change or stop blocks.</string>
+    <string name="protect_release_title">Early release</string>
+    <string name="protect_switch">Lock blocks until they end</string>
+    <string name="protect_title">Block protection</string>
     <string name="purchase_enter_pin_off">Enter PIN to turn purchase protection off</string>
     <string name="purchase_hint">Blocks buying apps and in-app purchases (coins, subscriptions) through Google Play. Turning it off needs the PIN. Best effort: Google may change this window; purchases on websites or other stores aren\'t covered – for full protection also block the Play Store app in a profile.</string>
     <string name="purchase_switch">Close the Google Play purchase window</string>

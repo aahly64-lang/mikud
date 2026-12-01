@@ -120,6 +120,7 @@ class BlockAccessibilityService : AccessibilityService() {
             AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED -> {
                 val cls = e.className?.toString()
                 if (PurchaseGuard.isPurchaseWindow(pkg, cls)) worker.post { checkPurchase(pkg) }
+                maybeGuardEscape(pkg)
                 if (isActivity(pkg, cls)) {
                     val changed = foreground != pkg
                     foreground = pkg
@@ -129,7 +130,7 @@ class BlockAccessibilityService : AccessibilityService() {
                 }
                 maybeCheckContent(pkg)
             }
-            AccessibilityEvent.TYPE_WINDOW_CONTENT_CHANGED -> maybeCheckContent(pkg)
+            AccessibilityEvent.TYPE_WINDOW_CONTENT_CHANGED -> { maybeCheckContent(pkg); maybeGuardEscape(pkg) }
             AccessibilityEvent.TYPE_WINDOWS_CHANGED -> worker.post { checkVisibleWindows() }
         }
     }
@@ -180,6 +181,46 @@ class BlockAccessibilityService : AccessibilityService() {
             }
             else -> {}
         }
+    }
+
+    // ------------------------------------------------------------ block protection: escape screens
+
+    private var lastEscapeCheck = 0L
+
+    private fun maybeGuardEscape(pkg: String) {
+        if (pkg !in EscapeGuard.PACKAGES) return
+        val now = SystemClock.elapsedRealtime()
+        if (now - lastEscapeCheck < 400) return
+        lastEscapeCheck = now
+        worker.post { guardEscape(pkg) }
+    }
+
+    /**
+     * While a block runs (and block protection is on), leave Mikud's own pages in Settings – app info
+     * (force stop, uninstall, clear data), its accessibility switch, device admin – and uninstall dialogs.
+     */
+    private fun guardEscape(pkg: String) {
+        if (!rules.protectionActive()) return
+        val root = runCatching { rootInActiveWindow }.getOrNull() ?: return
+        if (root.packageName?.toString() != pkg) return
+        val installer = EscapeGuard.isInstaller(pkg)
+        val h = resources.displayMetrics.heightPixels
+        val labels = EscapeGuard.labels(this)
+        val hit = labels.any { label ->
+            runCatching { root.findAccessibilityNodeInfosByText(label) }.getOrNull().orEmpty().any { n ->
+                if (installer) true else {
+                    val r = android.graphics.Rect(); n.getBoundsInScreen(r)
+                    // Mikud's own pages show its name as the page header, near the top.
+                    r.top in 0 until (h * 0.4).toInt()
+                }
+            }
+        }
+        if (!hit) return
+        main.post {
+            performGlobalAction(if (installer) GLOBAL_ACTION_BACK else GLOBAL_ACTION_HOME)
+            Toast.makeText(this, getString(R.string.protect_guard_toast), Toast.LENGTH_LONG).show()
+        }
+        scope.launch { events.insert(BlockEventEntity(ts = System.currentTimeMillis(), pkg = pkg, kind = "GUARD", reason = "PROTECTION", profileId = null)) }
     }
 
     private fun checkPurchase(pkg: String) {

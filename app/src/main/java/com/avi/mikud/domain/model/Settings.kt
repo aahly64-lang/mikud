@@ -26,6 +26,13 @@ data class AppSettings(
     val adultBlockUnsupportedBrowsers: Boolean = false,
     /** Close the Google Play purchase window (in-app and store purchases). */
     val purchaseProtection: Boolean = false,
+    /**
+     * Block protection: while anything is blocking, blocks can't be loosened, stopped or deleted, and the
+     * screens that could close Mikud are guarded. Early release only with a trusted person's answer.
+     */
+    val blockProtection: Boolean = true,
+    /** A trusted person approved loosening until this time. */
+    val protectionUnlockedUntil: Long = 0,
     val statsExcluded: Set<String> = emptySet(),
     val trackAppUsage: Boolean = true,
     val trackWebsites: Boolean = true,

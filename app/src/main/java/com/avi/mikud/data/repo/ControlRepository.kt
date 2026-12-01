@@ -57,11 +57,39 @@ class ControlRepository @Inject constructor(
 
     private fun lockedResult(): ActionResult.Locked = ActionResult.Locked(rules.snapshot.value.strict.until)
 
+    /** Shown when block protection refuses a step; the UI offers the trusted-person release. */
+    private val protectedResult = ActionResult.Error("protected")
+
+    fun protectionActive() = rules.protectionActive()
+
+    /** This profile is blocking right now and block protection is on. */
+    private fun profileProtected(p: Profile): Boolean {
+        if (!rules.protectionActive()) return false
+        return engine.isProfileBlocking(p, st())
+    }
+
+    /** A trusted person's one-time answer opens a 15-minute window in which blocks can be changed. */
+    suspend fun unlockProtection(answer: String): ActionResult {
+        if (!consumeTrustAnswer(answer)) return ActionResult.Error("pin_wrong")
+        val until = System.currentTimeMillis() + 15 * 60_000L
+        store.updateSettings { it.copy(protectionUnlockedUntil = until) }
+        log("PROTECTION", "released by trusted person")
+        return ActionResult.Done
+    }
+
+    suspend fun setBlockProtection(on: Boolean): ActionResult {
+        if (!on && rules.protectionActive()) return protectedResult
+        store.updateSettings { it.copy(blockProtection = on) }
+        log("PROTECTION", if (on) "on" else "off")
+        return ActionResult.Done
+    }
+
     // ------------------------------------------------------------ profiles
 
     suspend fun saveProfile(p: Profile): ActionResult {
         val old = if (p.id != 0L) profiles.get(p.id) else null
         if (old != null && !engine.isStricterOrEqual(old, p)) {
+            if (profileProtected(old)) return protectedResult
             if (engine.guard(Action.EDIT_PROFILE_WEAKER, st(), old) != null) return lockedResult()
         }
         profiles.save(p)
@@ -71,6 +99,7 @@ class ControlRepository @Inject constructor(
     }
 
     suspend fun deleteProfile(p: Profile): ActionResult {
+        if (profileProtected(p)) return protectedResult
         if (engine.guard(Action.DELETE_PROFILE, st(), p) != null) return lockedResult()
         profiles.delete(p.id)
         log("PROFILE", "deleted")
@@ -79,6 +108,7 @@ class ControlRepository @Inject constructor(
     }
 
     suspend fun setEnabled(p: Profile, enabled: Boolean): ActionResult {
+        if (!enabled && profileProtected(p)) return protectedResult
         if (!enabled && engine.guard(Action.DISABLE_PROFILE, st(), p) != null) return lockedResult()
         profiles.save(p.copy(enabled = enabled))
         scheduler.reschedule()
@@ -94,6 +124,7 @@ class ControlRepository @Inject constructor(
 
     /** Pause a profile for [minutes] (or until the end of day when minutes = -1). Respects daily pause limits. */
     suspend fun pauseProfile(p: Profile, minutes: Int): ActionResult {
+        if (profileProtected(p)) return protectedResult
         if (engine.guard(Action.PAUSE, st(), p) != null) return lockedResult()
         val settings = store.settingsNow()
         val now = System.currentTimeMillis()
@@ -156,6 +187,7 @@ class ControlRepository @Inject constructor(
      */
     suspend fun stopQuickBlock(confirmCooldown: Boolean): ActionResult {
         val qb = rules.snapshot.value.quickBlock ?: return ActionResult.Done
+        if (rules.protectionActive() && engine.quickBlockActive(qb, System.currentTimeMillis())) return protectedResult
         if (engine.guard(Action.STOP_OR_SHORTEN, st()) != null) return lockedResult()
         val settings = store.settingsNow()
         val now = System.currentTimeMillis()
@@ -269,6 +301,7 @@ class ControlRepository @Inject constructor(
     /** Setting or changing the PIN is not allowed while strict mode protects settings. */
     /** Null when allowed: no PIN is set, or [pin] is correct. Otherwise the error to show. */
     suspend fun pinGate(pin: String?): ActionResult? {
+        if (rules.protectionActive()) return protectedResult
         if (store.pinHash() == null) return null
         return when (val r = verifyPin(pin ?: "")) {
             PinResult.OK, PinResult.NO_PIN -> null
@@ -401,6 +434,7 @@ class ControlRepository @Inject constructor(
         val run = rules.snapshot.value.pomodoro ?: return ActionResult.Done
         val now = System.currentTimeMillis()
         val phase = Pomodoro.phaseAt(run, now)
+        if (phase != null && rules.protectionActive()) return protectedResult
         if (phase != null && engine.guard(Action.STOP_OR_SHORTEN, st()) != null) return lockedResult()
         recordPomodoro(run, now)
         store.setPomodoroRun(null)

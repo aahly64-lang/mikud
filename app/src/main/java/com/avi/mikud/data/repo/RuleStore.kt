@@ -117,6 +117,13 @@ class RuleStore @Inject constructor(
         )
     }
 
+    /** Block protection is in force: on, something is blocking, and no trusted approval window is open. */
+    fun protectionActive(now: Long = System.currentTimeMillis()): Boolean {
+        val snap = snapshot.value
+        if (!snap.loaded || !snap.settings.blockProtection || now < snap.settings.protectionUnlockedUntil) return false
+        return anythingBlocking(engineState(now, snap))
+    }
+
     /** True if anything (quick block, pomodoro work, any profile) is blocking right now. */
     fun anythingBlocking(st: EngineState): Boolean {
         if (st.quickBlock?.let { engine.quickBlockActive(it, st.now) } == true) return true
