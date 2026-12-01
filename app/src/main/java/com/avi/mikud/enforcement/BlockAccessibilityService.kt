@@ -209,8 +209,14 @@ class BlockAccessibilityService : AccessibilityService() {
      */
     private fun guardEscape(pkg: String) {
         if (!rules.protectionActive()) return
-        val root = runCatching { rootInActiveWindow }.getOrNull() ?: return
-        if (root.packageName?.toString() != pkg) return
+        // The active window's root can lag behind on Android 14; also look at every app window of this package.
+        val roots = buildList {
+            runCatching { rootInActiveWindow }.getOrNull()?.let { add(it) }
+            runCatching { windows }.getOrNull().orEmpty().forEach { w ->
+                if (w.type == AccessibilityWindowInfo.TYPE_APPLICATION) runCatching { w.root }.getOrNull()?.let { add(it) }
+            }
+        }.filter { it.packageName?.toString() == pkg }
+        if (roots.isEmpty()) return
         val installer = EscapeGuard.isInstaller(pkg)
         val h = resources.displayMetrics.heightPixels
         val labels = EscapeGuard.labels(this)
@@ -218,11 +224,15 @@ class BlockAccessibilityService : AccessibilityService() {
         // as text or as content description, which findAccessibilityNodeInfosByText can miss.
         var hit = false
         val stack = ArrayDeque<android.view.accessibility.AccessibilityNodeInfo>()
-        stack.add(root)
+        roots.forEach { runCatching { it.refresh() }; stack.add(it) }
         var visited = 0
-        while (stack.isNotEmpty() && visited < 800 && !hit) {
+        val seenText = StringBuilder()
+        while (stack.isNotEmpty() && visited < 1500 && !hit) {
             val n = stack.removeLast(); visited++
             val txt = (n.text?.toString().orEmpty() + " " + n.contentDescription?.toString().orEmpty())
+            if (com.avi.mikud.BuildConfig.DEBUG && txt.isNotBlank() && seenText.length < 600) {
+                val r0 = android.graphics.Rect(); n.getBoundsInScreen(r0); seenText.append("[${txt.trim().take(24)}@${r0.top}]")
+            }
             if (labels.any { txt.contains(it) }) {
                 if (installer) hit = true else {
                     val r = android.graphics.Rect(); n.getBoundsInScreen(r)
@@ -232,7 +242,7 @@ class BlockAccessibilityService : AccessibilityService() {
             }
             for (i in 0 until n.childCount) runCatching { n.getChild(i) }.getOrNull()?.let { stack.add(it) }
         }
-        android.util.Log.d("MikudGuard", "pkg=$pkg visited=$visited hit=$hit")
+        android.util.Log.d("MikudGuard", "pkg=$pkg roots=${roots.size} visited=$visited hit=$hit h=$h labels=$labels $seenText")
         if (!hit) return
         main.post {
             performGlobalAction(if (installer) GLOBAL_ACTION_BACK else GLOBAL_ACTION_HOME)
