@@ -62,6 +62,6 @@ class FamilyApi @Inject constructor() {
                 ?: return@runCatching FamilyResult(null, "server")
             val err = json["error"]?.jsonPrimitive?.contentOrNull
             FamilyResult(json, err)
-        }.getOrElse { FamilyResult(null, "offline") }
+        }.getOrElse { e -> android.util.Log.w("MikudFamily", "$op failed", e); FamilyResult(null, "offline") }
     }
 }

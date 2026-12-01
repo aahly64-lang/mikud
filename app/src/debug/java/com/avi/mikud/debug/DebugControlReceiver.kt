@@ -19,8 +19,18 @@ import javax.inject.Inject
 @AndroidEntryPoint
 class DebugControlReceiver : BroadcastReceiver() {
     @Inject lateinit var control: ControlRepository
+    @Inject lateinit var family: com.avi.mikud.data.family.FamilyApi
 
     override fun onReceive(context: Context, intent: Intent) {
+        if (intent.getBooleanExtra("ping", false)) {
+            val pending = goAsync()
+            CoroutineScope(Dispatchers.IO).launch {
+                val r = family.call("ping")
+                Log.i("MikudSmoke", "family ping: ok=${r.ok} error=${r.error} body=${r.body}")
+                pending.finish()
+            }
+            return
+        }
         val target = intent.getStringExtra("pkg") ?: return
         val minutes = intent.getIntExtra("minutes", 5)
         val pending = goAsync()

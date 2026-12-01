@@ -68,6 +68,11 @@ if grep -q "Parent mode" smoke/04b-trust-ui.txt; then
   grep -q "Type the 6 digits here" smoke/04d-trust-theirs-ui.txt && grep -q "Write your name and your email" smoke/04c-trust-mine-ui.txt && TRUST=passed
 fi
 echo "PARENT MODE SCREEN: $TRUST"
+# Parent mode server reachable from the app (real HTTPS call to the Apps Script web app).
+adb shell am broadcast -n $PKG/com.avi.mikud.debug.DebugControlReceiver --ez ping true >/dev/null 2>&1; sleep 12
+if adb logcat -d -s MikudSmoke | grep -q "family ping: ok=true"; then PING=passed; else PING=failed; fi
+adb logcat -d -s MikudSmoke MikudFamily | tail -5
+echo "FAMILY SERVER PING: $PING"
 adb shell input keyevent KEYCODE_BACK; sleep 1; adb shell input keyevent KEYCODE_HOME; sleep 1
 TARGET=""
 for p in com.google.android.youtube com.android.chrome com.android.camera2 com.android.gallery3d; do
@@ -115,6 +120,7 @@ adb logcat -d > smoke/logcat.txt
 # Only real app crashes: "FATAL EXCEPTION" lines (AndroidRuntime start/stop noise from adb shell tools is ignored).
 grep -E "FATAL EXCEPTION" -A 30 smoke/logcat.txt > smoke/crashes.txt || true
 if [ -s smoke/crashes.txt ]; then echo "CRASH FOUND"; head -60 smoke/crashes.txt; exit 1; fi
+if [ "${PING:-failed}" = failed ]; then echo "FAMILY SERVER PING FAILED"; exit 1; fi
 if [ "$RESULT" = failed ]; then echo "BLOCK TEST FAILED"; exit 1; fi
 if [ "$GUARD" = failed ]; then echo "GUARD TEST FAILED"; exit 1; fi
 echo "no crashes"
