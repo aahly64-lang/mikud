@@ -27,6 +27,13 @@ class DebugControlReceiver : BroadcastReceiver() {
             CoroutineScope(Dispatchers.IO).launch {
                 val r = family.call("ping")
                 Log.i("MikudSmoke", "family ping: ok=${r.ok} error=${r.error} body=${r.body}")
+                // The whole pairing through the app's own HTTP code: new family, code, join.
+                val fam = family.call("createFamily", "parentName" to "smoke", "email" to "nobody@example.com")
+                Log.i("MikudSmoke", "family create: error=${fam.error} body=${fam.body}")
+                val code = family.call("familyCode", "familyId" to fam.str("familyId"), "parentKey" to fam.str("parentKey"))
+                Log.i("MikudSmoke", "family code: error=${code.error} body=${code.body}")
+                val join = family.call("joinFamily", "code" to code.str("code"), "childName" to "smoke kid")
+                Log.i("MikudSmoke", "family join: ok=${join.ok} error=${join.error}")
                 pending.finish()
             }
             return
