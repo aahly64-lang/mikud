@@ -307,6 +307,8 @@ private fun ParentHome(vm: FamilyViewModel, p: ParentLink) {
         if (s != null) { reqs = s.first; kids = s.second }
     }
     LaunchedEffect(Unit) { while (true) { refresh(); delay(20_000) } }
+    // Show the family code right away, so the parent doesn't have to look for it.
+    LaunchedEffect(Unit) { vm.family.familyCode().let { r -> code = r; if (r == null) codeErr = "offline" } }
     LaunchedEffect(Unit) { while (true) { delay(1000); now = System.currentTimeMillis() } }
 
     if (changePw) ChangeBackupDialog(vm) { changePw = false }
