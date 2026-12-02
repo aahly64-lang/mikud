@@ -1,0 +1,13 @@
+name: Family server live check
+on:
+  push:
+    branches: [family-diag]
+  workflow_dispatch:
+jobs:
+  live:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 20 }
+      - run: node scripts/family-live.mjs
