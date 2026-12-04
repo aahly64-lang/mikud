@@ -3,6 +3,7 @@ package com.avi.mikud.ui.nav
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.BarChart
+import androidx.compose.material.icons.filled.FamilyRestroom
 import androidx.compose.material.icons.filled.Home
 import androidx.compose.material.icons.filled.Layers
 import androidx.compose.material.icons.filled.MoreHoriz
@@ -59,6 +60,7 @@ object Routes {
     const val HELP = "help"
     const val APPS = "apps"
     const val TRUST = "trust"
+    const val PARENT = "parent"
     const val ONBOARDING = "onboarding"
 }
 
@@ -71,6 +73,7 @@ fun AppNav(onboardingDone: Boolean, startAction: String?, onActionHandled: () ->
         Tab(Routes.HOME, R.string.tab_home, Icons.Default.Home),
         Tab(Routes.PROFILES, R.string.tab_profiles, Icons.Default.Layers),
         Tab(Routes.STATS, R.string.tab_stats, Icons.Default.BarChart),
+        Tab(Routes.PARENT, R.string.tab_parent, Icons.Default.FamilyRestroom),
         Tab(Routes.MORE, R.string.tab_more, Icons.Default.MoreHoriz),
     )
     val backStack by nav.currentBackStackEntryAsState()
@@ -84,6 +87,7 @@ fun AppNav(onboardingDone: Boolean, startAction: String?, onActionHandled: () ->
             MainActivity.ACTION_QUICK_BLOCK -> { nav.navigate(Routes.QUICK); onActionHandled() }
             MainActivity.ACTION_FOCUS -> { nav.navigate(Routes.FOCUS); onActionHandled() }
             MainActivity.ACTION_TRUST -> { nav.navigate(Routes.TRUST); onActionHandled() }
+            MainActivity.ACTION_PARENT -> { nav.navigate(Routes.PARENT) { launchSingleTop = true }; onActionHandled() }
         }
     }
 
@@ -100,7 +104,7 @@ fun AppNav(onboardingDone: Boolean, startAction: String?, onActionHandled: () ->
                             }
                         },
                         icon = { Icon(t.icon, null) },
-                        label = { Text(stringResource(t.label)) },
+                        label = { Text(stringResource(t.label), maxLines = 1, softWrap = false) },
                     )
                 }
             }
@@ -111,6 +115,7 @@ fun AppNav(onboardingDone: Boolean, startAction: String?, onActionHandled: () ->
             composable(Routes.HOME) { HomeScreen(go) }
             composable(Routes.PROFILES) { ProfilesScreen(go) }
             composable(Routes.STATS) { StatsScreen() }
+            composable(Routes.PARENT) { com.avi.mikud.ui.screens.ParentScreen(go) }
             composable(Routes.MORE) { MoreScreen(go) }
             composable(Routes.QUICK) { QuickBlockScreen(back) }
             composable(

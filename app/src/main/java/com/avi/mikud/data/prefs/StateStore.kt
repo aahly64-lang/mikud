@@ -45,6 +45,7 @@ class StateStore @Inject constructor(@ApplicationContext private val context: Co
         val pinLockUntil = longPreferencesKey("pin_lock_until")
         val serviceHeartbeat = longPreferencesKey("service_heartbeat")
         val lastClock = longPreferencesKey("last_clock")
+        val parentPolicy = stringPreferencesKey("parent_policy")
     }
 
     private fun <T> obj(key: Preferences.Key<String>, ser: KSerializer<T>, default: T): Flow<T> =
@@ -80,6 +81,13 @@ class StateStore @Inject constructor(@ApplicationContext private val context: Co
 
     val pauseLog: Flow<PauseLog> = obj(K.pauseLog, PauseLog.serializer(), PauseLog())
     suspend fun setPauseLog(l: PauseLog) = put(K.pauseLog, PauseLog.serializer(), l)
+
+    /** Child phone: the rules the parent set (null = none / not supervised). */
+    val parentPolicy: Flow<com.avi.mikud.domain.model.ParentPolicy?> = ds.data.map { p ->
+        p[K.parentPolicy]?.let { runCatching { AppJson.decodeFromString(com.avi.mikud.domain.model.ParentPolicy.serializer(), it) }.getOrNull() }
+    }.distinctUntilChanged()
+    suspend fun parentPolicyNow() = parentPolicy.first()
+    suspend fun setParentPolicy(p: com.avi.mikud.domain.model.ParentPolicy?) = put(K.parentPolicy, com.avi.mikud.domain.model.ParentPolicy.serializer(), p)
 
     // ---- PIN (hash encrypted with a Keystore key)
     val hasPin: Flow<Boolean> = ds.data.map { it[K.pinBlob] != null }.distinctUntilChanged()

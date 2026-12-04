@@ -115,6 +115,25 @@ if [ "$RESULT" = passed ]; then
   if echo "$TOP" | grep -q "com.android.settings"; then GUARD=failed; else GUARD=passed; fi
 fi
 echo "GUARD TEST: $GUARD"
+
+# 9. Parent mode tab opens (not set up here: shows how to start).
+adb shell input keyevent KEYCODE_HOME; sleep 1
+adb shell am start -n $PKG/com.avi.mikud.MainActivity -a com.avi.mikud.PARENT >/dev/null 2>&1; sleep 5
+shot 09-parent-tab 1; ui 09-parent-tab-ui
+PTAB=failed; grep -q "Control your child" smoke/09-parent-tab-ui.txt && PTAB=passed
+echo "PARENT TAB: $PTAB"
+
+# 10. Parent "lock now" on a supervised phone: any app is blocked with the parent's reason.
+PLOCK=skipped
+if [ -n "$TARGET" ]; then
+  adb shell am broadcast -n $PKG/com.avi.mikud.debug.DebugControlReceiver --ez parentLock true >/dev/null 2>&1; sleep 3
+  adb shell input keyevent KEYCODE_HOME; sleep 2
+  adb shell monkey -p $TARGET -c android.intent.category.LAUNCHER 1 >/dev/null 2>&1; sleep 6
+  shot 10-parent-lock 1; ui 10-parent-lock-ui
+  PLOCK=failed; grep -q "Your parent locked the phone" smoke/10-parent-lock-ui.txt && PLOCK=passed
+  adb shell am broadcast -n $PKG/com.avi.mikud.debug.DebugControlReceiver --ez parentLock false >/dev/null 2>&1; sleep 2
+fi
+echo "PARENT LOCK TEST: $PLOCK"
 echo "== a11y ==" ; cat smoke/a11y.txt
 adb logcat -d -s MikudSmoke
 
@@ -127,4 +146,6 @@ if [ "${PING:-failed}" = failed ]; then echo "FAMILY SERVER PING FAILED"; exit 1
 if [ "${PAIR:-failed}" = failed ]; then echo "FAMILY PAIRING FAILED"; exit 1; fi
 if [ "$RESULT" = failed ]; then echo "BLOCK TEST FAILED"; exit 1; fi
 if [ "$GUARD" = failed ]; then echo "GUARD TEST FAILED"; exit 1; fi
+if [ "$PTAB" = failed ]; then echo "PARENT TAB FAILED"; exit 1; fi
+if [ "$PLOCK" = failed ]; then echo "PARENT LOCK TEST FAILED"; exit 1; fi
 echo "no crashes"

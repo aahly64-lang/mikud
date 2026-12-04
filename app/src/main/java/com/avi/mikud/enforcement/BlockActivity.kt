@@ -138,6 +138,12 @@ class BlockActivity : ComponentActivity() {
         finish()
     }
 
+    private fun askParent() {
+        startActivity(Intent(this, MainActivity::class.java).setAction(MainActivity.ACTION_TRUST)
+            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP))
+        finish()
+    }
+
     private fun openApp() {
         startActivity(Intent(this, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP))
         finish()
@@ -250,6 +256,12 @@ class BlockActivity : ComponentActivity() {
                 Spacer(Modifier.height(28.dp))
                 Button(onClick = onClose, enabled = closeEnabledIn <= 0, modifier = Modifier.fillMaxWidth().widthIn(max = 420.dp)) {
                     Text(if (closeEnabledIn > 0) stringResource(R.string.block_close_in, closeEnabledIn) else stringResource(R.string.block_close))
+                }
+                if (d.next == NextAction.ASK_PARENT) {
+                    Spacer(Modifier.height(8.dp))
+                    OutlinedButton(onClick = ::askParent, modifier = Modifier.fillMaxWidth().widthIn(max = 420.dp)) {
+                        Text(stringResource(R.string.block_ask_parent))
+                    }
                 }
                 if (d.next == NextAction.STOP_OR_PAUSE || d.next == NextAction.REQUEST_UNLOCK) {
                     Spacer(Modifier.height(8.dp))

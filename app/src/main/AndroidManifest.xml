@@ -98,6 +98,16 @@
             android:taskAffinity="com.avi.mikud.block"
             android:theme="@style/Theme.Mikud" />
 
+        <!-- Parent mode network filter: a DNS-only local VPN (no traffic other than name lookups enters it). -->
+        <service
+            android:name=".enforcement.DnsFilterService"
+            android:exported="true"
+            android:permission="android.permission.BIND_VPN_SERVICE">
+            <intent-filter>
+                <action android:name="android.net.VpnService" />
+            </intent-filter>
+        </service>
+
         <service
             android:name=".enforcement.BlockAccessibilityService"
             android:exported="false"

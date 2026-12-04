@@ -1,0 +1,126 @@
+package com.avi.mikud.engine
+
+import com.avi.mikud.domain.engine.BlockReason
+import com.avi.mikud.domain.engine.BlockingEngine
+import com.avi.mikud.domain.engine.CalendarSpec
+import com.avi.mikud.domain.engine.DecisionType
+import com.avi.mikud.domain.engine.EngineState
+import com.avi.mikud.domain.engine.NextAction
+import com.avi.mikud.domain.engine.ParentState
+import com.avi.mikud.domain.engine.Shabbat
+import com.avi.mikud.domain.engine.UsageSource
+import com.avi.mikud.domain.model.LimitPeriod
+import com.avi.mikud.domain.model.ParentPolicy
+import com.avi.mikud.domain.model.TimeWindow
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Test
+import java.time.LocalDate
+import java.time.ZoneId
+import java.time.ZonedDateTime
+
+class ParentRulesTest {
+    private val zone = ZoneId.of("Asia/Jerusalem")
+    private val engine = BlockingEngine()
+    private fun at(y: Int, mo: Int, d: Int, h: Int, mi: Int = 0) = ZonedDateTime.of(y, mo, d, h, mi, 0, 0, zone).toInstant().toEpochMilli()
+
+    private fun usage(map: Map<String, Long>) = object : UsageSource {
+        override fun usageMs(period: LimitPeriod) = map
+        override fun opens(period: LimitPeriod) = emptyMap<String, Int>()
+    }
+
+    private fun st(p: ParentPolicy, now: Long = at(2026, 12, 2, 12), used: Map<String, Long> = emptyMap(), ps: (ParentState) -> ParentState = { it }) =
+        EngineState(now = now, calendar = CalendarSpec(zone = zone), essentialApps = setOf("com.phone"), protectedPackages = setOf("com.launcher"),
+            usage = usage(used), parent = ps(ParentState(p, today = "2026-12-02")))
+
+    @Test fun lockBlocksEverythingButEssentialsAndAsksTheParent() {
+        val now = at(2026, 12, 2, 12)
+        val s = st(ParentPolicy(lockUntil = now + 60_000), now)
+        val d = engine.evaluateApp("com.game", s)
+        assertEquals(DecisionType.BLOCK, d.type)
+        assertEquals(BlockReason.PARENT_LOCK, d.reason)
+        assertEquals(NextAction.ASK_PARENT, d.nextAction)
+        assertEquals(DecisionType.ALLOW, engine.evaluateApp("com.phone", s).type)
+        assertEquals(DecisionType.ALLOW, engine.evaluateApp("com.launcher", s).type)
+        // "Until I unlock" has no end time on the block screen.
+        assertNull(engine.evaluateApp("com.game", st(ParentPolicy(lockUntil = ParentPolicy.FOREVER), now)).until)
+        assertEquals(DecisionType.ALLOW, engine.evaluateApp("com.game", st(ParentPolicy(lockUntil = now - 1), now)).type)
+    }
+
+    @Test fun freeTimeOpensTimesButNotBlockedApps() {
+        val now = at(2026, 12, 2, 23)
+        val p = ParentPolicy(freeUntil = now + 60_000, windows = listOf(TimeWindow(startMin = 22 * 60, endMin = 7 * 60)), blockedApps = setOf("com.tiktok"))
+        assertEquals(DecisionType.ALLOW, engine.evaluateApp("com.game", st(p, now)).type)
+        assertEquals(BlockReason.PARENT_APP, engine.evaluateApp("com.tiktok", st(p, now)).reason)
+        // A request the parent approved works the same way.
+        val q = p.copy(freeUntil = 0)
+        assertEquals(DecisionType.ALLOW, engine.evaluateApp("com.game", st(q, now) { it.copy(requestFreeUntil = now + 1) }).type)
+        assertEquals(BlockReason.PARENT_SCHEDULE, engine.evaluateApp("com.game", st(q, now)).reason)
+    }
+
+    @Test fun windowsCrossMidnightAndFollowDays() {
+        val night = TimeWindow(days = setOf(3), startMin = 22 * 60, endMin = 7 * 60) // Wednesday night
+        val p = ParentPolicy(windows = listOf(night))
+        // 2026-12-02 is a Wednesday.
+        assertEquals(BlockReason.PARENT_SCHEDULE, engine.evaluateApp("a", st(p, at(2026, 12, 2, 23))).reason)
+        val early = engine.evaluateApp("a", st(p, at(2026, 12, 3, 6, 30)))
+        assertEquals(BlockReason.PARENT_SCHEDULE, early.reason)
+        assertEquals(at(2026, 12, 3, 7), early.until)
+        assertEquals(DecisionType.ALLOW, engine.evaluateApp("a", st(p, at(2026, 12, 3, 7))).type)
+        assertEquals(DecisionType.ALLOW, engine.evaluateApp("a", st(p, at(2026, 12, 3, 23))).type) // Thursday night not chosen
+        val school = TimeWindow(days = setOf(3), startMin = 8 * 60, endMin = 13 * 60)
+        assertEquals(DecisionType.ALLOW, engine.evaluateApp("a", st(ParentPolicy(windows = listOf(school)), at(2026, 12, 2, 13))).type)
+        assertEquals(BlockReason.PARENT_SCHEDULE, engine.evaluateApp("a", st(ParentPolicy(windows = listOf(school)), at(2026, 12, 2, 12, 59))).reason)
+    }
+
+    @Test fun dailyLimitCountsAllAppsAndBonus() {
+        val p = ParentPolicy(dailyLimitMin = 60)
+        val used = mapOf("a" to 40 * 60_000L, "b" to 20 * 60_000L, "com.phone" to 99 * 60_000L)
+        assertEquals(BlockReason.PARENT_LIMIT, engine.evaluateApp("a", st(p, used = used)).reason)
+        assertEquals(DecisionType.ALLOW, engine.evaluateApp("com.phone", st(p, used = used)).type)
+        assertEquals(DecisionType.ALLOW, engine.evaluateApp("a", st(p.copy(bonusDate = "2026-12-02", bonusMin = 15), used = used)).type)
+        // Yesterday's bonus doesn't count.
+        assertEquals(BlockReason.PARENT_LIMIT, engine.evaluateApp("a", st(p.copy(bonusDate = "2026-12-01", bonusMin = 15), used = used)).reason)
+        // Warning shortly before the end.
+        val w = engine.evaluateApp("a", st(p, used = mapOf("a" to 59 * 60_000L)))
+        assertEquals(DecisionType.WARN, w.type)
+    }
+
+    @Test fun perAppLimitAndNewApps() {
+        val p = ParentPolicy(appLimits = mapOf("yt" to 30))
+        assertEquals(BlockReason.PARENT_LIMIT, engine.evaluateApp("yt", st(p, used = mapOf("yt" to 30 * 60_000L))).reason)
+        assertEquals(DecisionType.ALLOW, engine.evaluateApp("other", st(p, used = mapOf("yt" to 30 * 60_000L))).type)
+        val s = st(ParentPolicy(newAppsSince = 1)) { it.copy(unapprovedApps = setOf("new.app")) }
+        assertEquals(BlockReason.PARENT_NEW_APP, engine.evaluateApp("new.app", s).reason)
+    }
+
+    @Test fun shabbatLock() {
+        assertEquals(BlockReason.SHABBAT, engine.evaluateApp("a", st(ParentPolicy(shabbat = true)) { it.copy(shabbatUntil = it.policy.version + 5) }).reason)
+    }
+
+    @Test fun sunsetInJerusalemIsAboutRight() {
+        // Published times: 2026-12-04 sunset ≈ 16:37, 2026-06-20 sunset ≈ 19:48 (Jerusalem).
+        val dec = ZonedDateTime.ofInstant(java.time.Instant.ofEpochMilli(Shabbat.sunset(LocalDate.of(2026, 12, 4))), zone)
+        assertTrue("dec ${dec.toLocalTime()}", kotlin.math.abs(dec.hour * 60 + dec.minute - (16 * 60 + 37)) <= 4)
+        val jun = ZonedDateTime.ofInstant(java.time.Instant.ofEpochMilli(Shabbat.sunset(LocalDate.of(2026, 6, 20))), zone)
+        assertTrue("jun ${jun.toLocalTime()}", kotlin.math.abs(jun.hour * 60 + jun.minute - (19 * 60 + 48)) <= 4)
+    }
+
+    @Test fun shabbatWindow() {
+        // Friday 2026-12-04: lock starts ~15:57, ends Saturday ~17:17.
+        assertNull(Shabbat.lockedUntil(at(2026, 12, 4, 15, 30), zone))
+        val fri = Shabbat.lockedUntil(at(2026, 12, 4, 16, 10), zone)
+        assertNotNull(fri)
+        val end = ZonedDateTime.ofInstant(java.time.Instant.ofEpochMilli(fri!!), zone)
+        assertEquals(5, end.dayOfMonth); assertEquals(17, end.hour)
+        assertNotNull(Shabbat.lockedUntil(at(2026, 12, 5, 12), zone))
+        assertNull(Shabbat.lockedUntil(at(2026, 12, 5, 17, 30), zone))
+        // A holiday on Sunday right after Shabbat continues the lock.
+        val yt = { d: LocalDate -> d == LocalDate.of(2026, 12, 6) }
+        val chain = Shabbat.lockedUntil(at(2026, 12, 5, 12), zone, yt)!!
+        assertEquals(6, ZonedDateTime.ofInstant(java.time.Instant.ofEpochMilli(chain), zone).dayOfMonth)
+        assertNotNull(Shabbat.lockedUntil(at(2026, 12, 5, 18), zone, yt))
+    }
+}

@@ -7,12 +7,20 @@
  * The app talks to it with JSON POSTs: {"op": "...", ...}. Every op except createFamily, joinFamily,
  * restoreSend/restoreVerify and ping needs a key the server handed out (parentKey / deviceKey).
  */
-var VERSION = 1;
+var VERSION = 2;
 var P = PropertiesService.getScriptProperties();
 var CODE_TTL = 10 * 60 * 1000;          // family code
 var REQUEST_TTL = 60 * 60 * 1000;       // release request
 var RECOVERY_TTL = 30 * 60 * 1000;      // emailed recovery code
 var MAX_EMAILS_PER_HOUR = 8;
+var TZ = 'Asia/Jerusalem';
+var ALERT_GAP = 20 * 60 * 1000;         // tamper alert emails: at most one per child per 20 minutes
+var REPORT_HOUR = 20;                   // daily report email after 20:00
+var EVENT_NAMES = {
+  uninstall_try: 'ניסה/תה למחוק את מיקוד', settings_try: 'ניסה/תה לפתוח את ההגדרות של מיקוד (כיבוי / מחיקה)',
+  a11y_off: 'ההרשאה של מיקוד (נגישות) כובתה', admin_off_try: 'ניסה/תה לכבות את ההגנה מפני מחיקה',
+  vpn_off: 'סינון הרשת כובה', vpn_refused: 'סינון הרשת לא אושר בטלפון', rejoined: 'הטלפון התחבר מחדש למשפחה (אולי מיקוד הותקן מחדש)',
+};
 
 function doPost(e) {
   var req;
@@ -98,8 +106,12 @@ var OPS = {
     var fam = get_('fam_' + c.fid);
     if (!fam) return { error: 'bad_code' };
     var did = id_(), dkey = id_() + id_();
-    fam.children[did] = { name: s_(q.childName, 30) || 'הילד', keyHash: h_(dkey), joined: Date.now() };
+    var cname = s_(q.childName, 30) || 'הילד';
+    var again = Object.keys(fam.children).some(function (k) { return fam.children[k].name === cname; });
+    fam.children[did] = { name: cname, keyHash: h_(dkey), joined: Date.now() };
     put_('fam_' + fam.id, fam);
+    if (again) try { mail_(fam, 'ℹ️ מיקוד: ' + cname + ' – ' + EVENT_NAMES.rejoined,
+      '<p>הטלפון של <b>' + esc_(cname) + '</b> התחבר מחדש למשפחה.</p><p>אם לא אתה חיברת אותו – ייתכן שמיקוד נמחק והותקן מחדש. ההגדרות שקבעת יעברו אליו אוטומטית.</p>'); } catch (x) {}
     return { ok: true, familyId: fam.id, deviceId: did, deviceKey: dkey, parentName: fam.parentName, backup: fam.backup };
   },
 
@@ -124,8 +136,15 @@ var OPS = {
 
   /** Child phone: status of a request + current backup password (synced from the parent). */
   childSync: function (q) {
-    var x = child_(q), fam = x.fam;
-    var res = { ok: true, parentName: fam.parentName, backup: fam.backup, emailHint: hint_(fam.email) };
+    var x = child_(q), fam = x.fam, did = s_(q.deviceId, 64);
+    var res = { ok: true, parentName: fam.parentName, backup: fam.backup, emailHint: hint_(fam.email), serverVersion: VERSION };
+    seen_(did);
+    var pol = get_('pol_' + did);
+    if (pol && (pol.version || 0) > (Number(q.policyVersion) || 0)) res.policy = pol;
+    if (q.status && typeof q.status === 'object') { var stt = q.status; stt.at = Date.now(); put_('st_' + did, stt); }
+    if (q.apps && q.apps.length) put_('apps_' + did, fit_(q.apps, 8500));
+    if (q.events && q.events.length) childEvents_(fam, did, x.child, q.events, pol);
+    dailyReport_(fam);
     if (q.requestId) {
       var r = get_('req_' + q.requestId);
       if (r && r.fid === fam.id && r.did === q.deviceId) {
@@ -145,8 +164,11 @@ var OPS = {
       var r = get_('req_' + rid);
       if (r && r.status === 'pending' && Date.now() - r.created < REQUEST_TTL) reqs.push({ id: r.id, childName: r.childName, minutes: r.minutes, reason: r.reason, created: r.created });
     });
-    var kids = Object.keys(fam.children).map(function (k) { return { id: k, name: fam.children[k].name }; });
-    return { ok: true, requests: reqs, children: kids, emailHint: hint_(fam.email), parentName: fam.parentName };
+    var kids = Object.keys(fam.children).map(function (k) {
+      return { id: k, name: fam.children[k].name, seen: seenAt_(k), status: get_('st_' + k), policy: get_('pol_' + k),
+        events: (get_('ev_' + k) || []).slice(-10), joined: fam.children[k].joined };
+    });
+    return { ok: true, requests: reqs, children: kids, emailHint: hint_(fam.email), parentName: fam.parentName, serverVersion: VERSION, now: Date.now() };
   },
 
   /** Parent phone: approve / deny inside the app. */
@@ -161,6 +183,32 @@ var OPS = {
     return { ok: true, status: r.status };
   },
 
+  /** Parent phone: save the rules for one child. The child's phone picks them up on its next sync (about a minute). */
+  setPolicy: function (q) {
+    var fam = parent_(q), did = s_(q.deviceId, 64);
+    if (!fam.children[did]) return { error: 'not_found' };
+    var pol = q.policy && typeof q.policy === 'object' ? q.policy : {};
+    pol.version = Math.max(Date.now(), ((get_('pol_' + did) || {}).version || 0) + 1);
+    var txt = JSON.stringify(pol);
+    if (txt.length > 8500) return { error: 'too_big' };
+    put_('pol_' + did, pol);
+    return { ok: true, version: pol.version };
+  },
+
+  /** Parent phone: the apps on a child's phone (for choosing what to block). */
+  childApps: function (q) {
+    var fam = parent_(q), did = s_(q.deviceId, 64);
+    if (!fam.children[did]) return { error: 'not_found' };
+    return { ok: true, apps: get_('apps_' + did) || [] };
+  },
+
+  clearEvents: function (q) {
+    var fam = parent_(q), did = s_(q.deviceId, 64);
+    if (!fam.children[did]) return { error: 'not_found' };
+    put_('ev_' + did, null);
+    return { ok: true };
+  },
+
   setBackup: function (q) {
     var fam = parent_(q);
     fam.backup = q.backup || null; put_('fam_' + fam.id, fam);
@@ -169,7 +217,9 @@ var OPS = {
 
   removeChild: function (q) {
     var fam = parent_(q);
-    delete fam.children[s_(q.deviceId, 64)]; put_('fam_' + fam.id, fam);
+    var did = s_(q.deviceId, 64);
+    delete fam.children[did]; put_('fam_' + fam.id, fam);
+    ['pol_', 'st_', 'apps_', 'ev_'].forEach(function (p) { put_(p + did, null); });
     return { ok: true };
   },
 
@@ -234,6 +284,57 @@ function child_(q) {
   if (!ch || ch.keyHash !== h_(String(q.deviceKey || ''))) throw new Error('auth');
   return { fam: fam, child: ch };
 }
+function seen_(did) {
+  try { CacheService.getScriptCache().put('seen_' + did, String(Date.now()), 21600); } catch (x) {}
+  var k = 'seen_' + did, last = Number(P.getProperty(k) || 0);
+  if (Date.now() - last > 10 * 60 * 1000) P.setProperty(k, String(Date.now())); // durable copy, rarely written
+}
+function seenAt_(did) {
+  var c = null;
+  try { c = CacheService.getScriptCache().get('seen_' + did); } catch (x) {}
+  return Math.max(Number(c || 0), Number(P.getProperty('seen_' + did) || 0)) || null;
+}
+/** Keeps whole entries of a list while its JSON fits in n characters. */
+function fit_(list, n) {
+  var out = [], len = 2;
+  for (var i = 0; i < list.length; i++) { var t = JSON.stringify(list[i]).length + 1; if (len + t > n) break; out.push(list[i]); len += t; }
+  return out;
+}
+function childEvents_(fam, did, ch, events, pol) {
+  var list = get_('ev_' + did) || [], fresh = [];
+  events.slice(0, 20).forEach(function (e) {
+    var type = s_(e && e.type, 30); if (!EVENT_NAMES[type]) return;
+    var ev = { type: type, at: Number(e.at) || Date.now() }; list.push(ev); fresh.push(ev);
+  });
+  put_('ev_' + did, list.slice(-30));
+  if (!fresh.length || (pol && pol.tamperAlerts === false)) return;
+  var k = 'alert_' + did, last = Number(P.getProperty(k) || 0);
+  if (Date.now() - last < ALERT_GAP) return;
+  P.setProperty(k, String(Date.now()));
+  var lines = fresh.map(function (e) { return '<li>' + Utilities.formatDate(new Date(e.at), TZ, 'HH:mm') + ' – ' + EVENT_NAMES[e.type] + '</li>'; }).join('');
+  try {
+    mail_(fam, '⚠️ מיקוד: ' + ch.name + ' – ' + EVENT_NAMES[fresh[0].type],
+      '<p>בטלפון של <b>' + esc_(ch.name) + '</b>:</p><ul>' + lines + '</ul><p>מיקוד חסם את הניסיון. אפשר לראות הכול בלשונית "מצב הורה".</p>');
+  } catch (x) {}
+}
+/** Once a day after 20:00: an email with each child's screen time (only if some child has the report on). */
+function dailyReport_(fam) {
+  var now = new Date(), today = Utilities.formatDate(now, TZ, 'yyyy-MM-dd');
+  if (Number(Utilities.formatDate(now, TZ, 'H')) < REPORT_HOUR || fam.lastReport === today) return;
+  var rows = [];
+  Object.keys(fam.children).forEach(function (k) {
+    var pol = get_('pol_' + k); if (!pol || pol.dailyReport === false) return;
+    var st = get_('st_' + k) || {};
+    var top = (st.top || []).map(function (t) { return esc_(t.n) + ' – ' + mins_(t.m); }).join('<br>');
+    rows.push('<h3 style="margin:16px 0 4px">' + esc_(fam.children[k].name) + '</h3>' +
+      '<p>זמן מסך היום: <b>' + mins_(st.scr || 0) + '</b>' + (st.blocks ? ' · חסימות: ' + st.blocks : '') + '</p>' +
+      (top ? '<p style="color:#444">' + top + '</p>' : ''));
+  });
+  fam.lastReport = today; put_('fam_' + fam.id, fam);
+  if (!rows.length) return;
+  try { mail_(fam, '📊 מיקוד – הדוח של היום', rows.join('') + '<p style="color:#666">אפשר לכבות את הדוח בלשונית "מצב הורה".</p>'); } catch (x) {}
+}
+function mins_(m) { m = Math.round(Number(m) || 0); return m >= 60 ? Math.floor(m / 60) + ' ש׳ ' + (m % 60) + ' ד׳' : m + ' דק׳'; }
 function liveCode_(code) { var c = get_('code_' + code); return c && Date.now() < c.exp ? c : null; }
 function mail_(fam, subject, html) {
   var now = Date.now();
