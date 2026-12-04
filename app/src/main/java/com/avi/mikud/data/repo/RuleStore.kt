@@ -121,7 +121,7 @@ class RuleStore @Inject constructor(
             enforcementAvailable = if (withPermissions) perms.accessibility() else true,
             adultFilter = adultFilter(snap.settings, snap.adultOn),
             parent = parentState(now, snap, cal),
-            purchaseProtection = snap.settings.purchaseProtection,
+            purchaseProtection = snap.settings.purchaseProtection || (snap.supervised && snap.parentPolicy?.purchaseProtection == true),
             supportedBrowsers = BrowserSupport.URL_BAR_IDS.keys,
             allBrowsers = apps.browsers,
         ).withFamilyRelease(maxOf(snap.settings.familyReleaseUntil, if (snap.supervised) snap.parentPolicy!!.freeUntil else 0L))

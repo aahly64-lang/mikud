@@ -37,6 +37,20 @@ data class ParentPolicy(
     val dailyReport: Boolean = true,
     /** Email when the child tries to remove Mikud / turn off its permissions. */
     val tamperAlerts: Boolean = true,
+    /** Free time from an approved request that started before this time no longer counts (set by lock / "end free time"). */
+    val cancelRequestFree: Long = 0,
+    /** Whole categories always blocked (AppCategory names). */
+    val blockedCategories: Set<String> = emptySet(),
+    /** All browsers blocked. */
+    val blockBrowsers: Boolean = false,
+    val blockShorts: Boolean = false,
+    val blockReels: Boolean = false,
+    /** Extra websites to block (domains). */
+    val blockedSites: List<String> = emptyList(),
+    /** Close the Google Play purchase window. */
+    val purchaseProtection: Boolean = false,
+    /** Always allowed, even when locked or out of time (unless also in [blockedApps]). */
+    val allowedApps: Set<String> = emptySet(),
 ) {
     companion object { const val FOREVER = Long.MAX_VALUE / 2 }
 }

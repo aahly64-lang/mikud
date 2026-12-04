@@ -1,6 +1,7 @@
 package com.avi.mikud.ui.screens
 
 import android.content.Context
+import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -62,12 +63,15 @@ import com.avi.mikud.data.family.ChildReport
 import com.avi.mikud.data.family.FamilyRepository
 import com.avi.mikud.data.family.ParentOverview
 import com.avi.mikud.data.repo.RuleStore
+import com.avi.mikud.domain.model.AppCategory
 import com.avi.mikud.domain.model.ParentPolicy
 import com.avi.mikud.domain.model.TimeWindow
 import com.avi.mikud.ui.components.ScreenTopBar
 import com.avi.mikud.ui.components.SectionCard
 import com.avi.mikud.ui.components.SwitchRow
 import com.avi.mikud.ui.components.TimePickDialog
+import com.avi.mikud.ui.components.categoryEmoji
+import com.avi.mikud.ui.components.categoryLabel
 import com.avi.mikud.ui.components.formatTime
 import com.avi.mikud.ui.nav.Routes
 import dagger.hilt.android.lifecycle.HiltViewModel
@@ -93,6 +97,8 @@ class ParentViewModel @Inject constructor(
     /** Message for the snackbar: "saved" or an error code. */
     val message = MutableStateFlow<String?>(null)
     val isParent = MutableStateFlow<Boolean?>(null)
+    /** The child whose settings screen is open (null = the list of children). */
+    val open = MutableStateFlow<String?>(null)
 
     fun refresh() = viewModelScope.launch {
         isParent.value = family.parent() != null
@@ -111,6 +117,7 @@ class ParentViewModel @Inject constructor(
 
     /** Saves new rules for a child. The screen shows them at once; the child's phone gets them within a minute. */
     fun save(child: ChildInfo, f: (ParentPolicy) -> ParentPolicy) = viewModelScope.launch {
+        selected.value = child.id
         val cur = child.policy ?: ParentPolicy()
         val next = f(cur)
         overview.value = overview.value?.let { o -> o.copy(children = o.children.map { if (it.id == child.id) it.copy(policy = next) else it }) }
@@ -130,6 +137,14 @@ class ParentViewModel @Inject constructor(
     }
 
     fun clearEvents(childId: String) = viewModelScope.launch { family.clearEvents(childId); refresh() }
+
+    fun removeChild(child: ChildInfo) = viewModelScope.launch {
+        busy.value = true
+        val err = runCatching { family.removeChild(child.id) }.getOrElse { "offline" }
+        busy.value = false
+        if (err == null) { open.value = null; message.value = "removed:" + child.name } else message.value = err
+        refresh()
+    }
 }
 
 /** Text for an event reported by the child's phone. */
@@ -168,6 +183,9 @@ fun ParentScreen(go: (String) -> Unit, vm: ParentViewModel = hiltViewModel()) {
     val o by vm.overview.collectAsStateWithLifecycle()
     val offline by vm.offline.collectAsStateWithLifecycle()
     val selected by vm.selected.collectAsStateWithLifecycle()
+    val openId by vm.open.collectAsStateWithLifecycle()
+    val openChild = o?.children?.firstOrNull { it.id == openId }
+    BackHandler(openChild != null) { vm.open.value = null }
     val msg by vm.message.collectAsStateWithLifecycle()
     val snack = remember { SnackbarHostState() }
     var visible by remember { mutableStateOf(false) }
@@ -177,18 +195,20 @@ fun ParentScreen(go: (String) -> Unit, vm: ParentViewModel = hiltViewModel()) {
     LaunchedEffect(msg) {
         val m = msg ?: return@LaunchedEffect
         val name = o?.children?.firstOrNull { it.id == selected }?.name.orEmpty()
-        snack.showSnackbar(when (m) {
-            "saved" -> ctx.getString(R.string.pc_saved, name)
-            "approved" -> ctx.getString(R.string.pc_req_approved)
-            "denied" -> ctx.getString(R.string.pc_req_denied)
-            "bad_op" -> ctx.getString(R.string.pc_server_old)
-            "offline" -> ctx.getString(R.string.fam_err_offline)
+        snack.showSnackbar(when {
+            m == "saved" -> ctx.getString(R.string.pc_saved, name)
+            m.startsWith("removed:") -> ctx.getString(R.string.pc_removed, m.removePrefix("removed:"))
+            m == "approved" -> ctx.getString(R.string.pc_req_approved)
+            m == "denied" -> ctx.getString(R.string.pc_req_denied)
+            m == "bad_op" -> ctx.getString(R.string.pc_server_old)
+            m == "offline" -> ctx.getString(R.string.fam_err_offline)
             else -> ctx.getString(R.string.fam_err_server)
         })
         vm.message.value = null
     }
 
-    Scaffold(topBar = { ScreenTopBar(stringResource(R.string.tab_parent), null) }, snackbarHost = { SnackbarHost(snack) }) { pad ->
+    val title = openChild?.let { stringResource(R.string.pc_settings_title, it.name) } ?: stringResource(R.string.tab_parent)
+    Scaffold(topBar = { ScreenTopBar(title, if (openChild != null) ({ vm.open.value = null }) else null) }, snackbarHost = { SnackbarHost(snack) }) { pad ->
         Column(Modifier.padding(pad).fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp),
             verticalArrangement = Arrangement.spacedBy(14.dp)) {
             when {
@@ -196,7 +216,8 @@ fun ParentScreen(go: (String) -> Unit, vm: ParentViewModel = hiltViewModel()) {
                 isParent == false -> NotParent(snap.settings.familyRole == "child", go)
                 o == null && offline -> SectionCard { Text(stringResource(R.string.fam_err_offline)) }
                 o == null -> CircularProgressIndicator()
-                else -> ParentContent(o!!, selected, vm, go)
+                openChild != null -> ChildSettings(o!!, openChild, vm)
+                else -> ParentContent(o!!, vm, go)
             }
         }
     }
@@ -212,10 +233,8 @@ private fun NotParent(isChild: Boolean, go: (String) -> Unit) {
     }
 }
 
-@OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun ParentContent(o: ParentOverview, selected: String?, vm: ParentViewModel, go: (String) -> Unit) {
-    val ctx = LocalContext.current
+private fun ParentContent(o: ParentOverview, vm: ParentViewModel, go: (String) -> Unit) {
     if (o.serverVersion < 2) SectionCard(title = stringResource(R.string.pc_server_old_title)) {
         Text(stringResource(R.string.pc_server_old))
     }
@@ -226,15 +245,32 @@ private fun ParentContent(o: ParentOverview, selected: String?, vm: ParentViewMo
         }
         return
     }
-    if (o.children.size > 1) FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        o.children.forEach { c -> FilterChip(selected = c.id == selected, onClick = { vm.selected.value = c.id }, label = { Text("🧒 " + c.name) }) }
-    }
-    val child = o.children.firstOrNull { it.id == selected } ?: o.children.first()
-    val p = child.policy ?: ParentPolicy()
     val now = System.currentTimeMillis()
+    Text(stringResource(R.string.pc_tap_hint), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+    o.children.forEach { child ->
+        val p = child.policy ?: ParentPolicy()
+        StatusCard(child, p, now, onClick = { vm.open.value = child.id })
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            if (now < p.lockUntil) OutlinedButton({ vm.save(child) { it.copy(lockUntil = 0) } }, Modifier.weight(1f)) { Text(stringResource(R.string.pc_unlock)) }
+            else Button({ vm.save(child) { lockPolicy(it, ParentPolicy.FOREVER) } }, Modifier.weight(1f),
+                colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.error)) { Text(stringResource(R.string.pc_lock_short)) }
+            Button({ vm.open.value = child.id }, Modifier.weight(1f)) { Text(stringResource(R.string.pc_settings_open)) }
+        }
+        Requests(o, child, vm)
+    }
+    SectionCard(title = stringResource(R.string.pc_family_settings)) {
+        Text(stringResource(R.string.pc_family_settings_body), style = MaterialTheme.typography.bodyMedium)
+        OutlinedButton({ go(Routes.TRUST) }, Modifier.padding(top = 6.dp)) { Text(stringResource(R.string.pc_family_settings_open)) }
+    }
+    Spacer(Modifier.padding(8.dp))
+}
 
-    StatusCard(child, p, now)
+/** Lock now: also ends free time, including free time the parent approved from a request. */
+private fun lockPolicy(p: ParentPolicy, until: Long): ParentPolicy =
+    p.copy(lockUntil = until, freeUntil = 0, cancelRequestFree = System.currentTimeMillis())
 
+@Composable
+private fun Requests(o: ParentOverview, child: ChildInfo, vm: ParentViewModel) {
     // Requests for more time (also in the email).
     val reqs = o.requests.filter { it.childName == child.name || o.children.size == 1 }
     if (reqs.isNotEmpty()) SectionCard(title = stringResource(R.string.pc_requests)) {
@@ -247,36 +283,46 @@ private fun ParentContent(o: ParentOverview, selected: String?, vm: ParentViewMo
             }
         }
     }
+}
 
+/** Everything the parent controls for one child, on its own screen. */
+@Composable
+private fun ChildSettings(o: ParentOverview, child: ChildInfo, vm: ParentViewModel) {
+    val p = child.policy ?: ParentPolicy()
+    val now = System.currentTimeMillis()
+    StatusCard(child, p, now)
+    Requests(o, child, vm)
     QuickActions(child, p, vm, now)
     TimesCard(child, p, vm)
     LimitCard(child, p, vm)
     AppsCard(child, p, vm)
+    CategoriesCard(child, p, vm)
     ContentCard(child, p, vm)
+    SitesCard(child, p, vm)
     AlertsCard(child, p, vm)
-
-    SectionCard(title = stringResource(R.string.pc_family_settings)) {
-        Text(stringResource(R.string.pc_family_settings_body), style = MaterialTheme.typography.bodyMedium)
-        OutlinedButton({ go(Routes.TRUST) }, Modifier.padding(top = 6.dp)) { Text(stringResource(R.string.pc_family_settings_open)) }
-    }
+    RemoveCard(child, vm)
     Spacer(Modifier.padding(8.dp))
 }
 
 @Composable
-private fun StatusCard(child: ChildInfo, p: ParentPolicy, now: Long) {
+private fun StatusCard(child: ChildInfo, p: ParentPolicy, now: Long, onClick: (() -> Unit)? = null) {
     val ctx = LocalContext.current
     val r: ChildReport? = child.report
     val seen = child.seen
     val silent = seen == null || now - seen > 30 * 60_000L
     val cs = MaterialTheme.colorScheme
-    Card(Modifier.fillMaxWidth(), shape = MaterialTheme.shapes.large,
+    Card(Modifier.fillMaxWidth().then(if (onClick != null) Modifier.clickable(onClick = onClick) else Modifier), shape = MaterialTheme.shapes.large,
         colors = CardDefaults.cardColors(containerColor = cs.inverseSurface, contentColor = cs.inverseOnSurface)) {
         Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-            Text("🧒 " + child.name, style = MaterialTheme.typography.titleLarge)
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text("🧒 " + child.name, style = MaterialTheme.typography.titleLarge, modifier = Modifier.weight(1f))
+                if (onClick != null) Text("⚙️ ›", style = MaterialTheme.typography.titleLarge)
+            }
             Text(if (seen == null) stringResource(R.string.pc_never_seen) else agoText(ctx, seen, now), style = MaterialTheme.typography.bodySmall)
             val state = when {
                 now < p.lockUntil -> stringResource(R.string.pc_state_lock) + (if (p.lockUntil < ParentPolicy.FOREVER) " · " + stringResource(R.string.pc_until, formatTime(p.lockUntil)) else "")
                 now < p.freeUntil -> stringResource(R.string.pc_state_free) + " · " + stringResource(R.string.pc_until, formatTime(p.freeUntil))
+                r?.st == "free" -> stringResource(R.string.pc_state_free)
                 r?.st == "shabbat" -> stringResource(R.string.pc_state_shabbat)
                 r?.st == "window" -> stringResource(R.string.pc_state_window)
                 r?.st == "limit" -> stringResource(R.string.pc_state_limit)
@@ -317,21 +363,22 @@ private fun StatusCard(child: ChildInfo, p: ParentPolicy, now: Long) {
 private fun QuickActions(child: ChildInfo, p: ParentPolicy, vm: ParentViewModel, now: Long) {
     SectionCard(title = stringResource(R.string.pc_quick)) {
         val locked = now < p.lockUntil
-        val free = now < p.freeUntil
+        val free = now < p.freeUntil || child.report?.st == "free"
         if (locked) Button({ vm.save(child) { it.copy(lockUntil = 0) } }, Modifier.fillMaxWidth()) { Text(stringResource(R.string.pc_unlock)) }
         else {
             Text(stringResource(R.string.pc_lock_now), style = MaterialTheme.typography.titleSmall)
             FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                fun lock(until: Long) = vm.save(child) { it.copy(lockUntil = until, freeUntil = 0) }
+                fun lock(until: Long) = vm.save(child) { lockPolicy(it, until) }
                 Button({ lock(ParentPolicy.FOREVER) }, colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.error)) {
                     Text(stringResource(R.string.pc_lock_until_open))
                 }
                 OutlinedButton({ lock(now + 3_600_000L) }) { Text(stringResource(R.string.pc_lock_hour)) }
+                OutlinedButton({ lock(now + 7_200_000L) }) { Text(stringResource(R.string.pc_lock_2h)) }
                 OutlinedButton({ lock(nextTime(7 * 60)) }) { Text(stringResource(R.string.pc_lock_morning)) }
             }
         }
         HorizontalDivider(Modifier.padding(vertical = 10.dp))
-        if (free) OutlinedButton({ vm.save(child) { it.copy(freeUntil = 0) } }, Modifier.fillMaxWidth()) { Text(stringResource(R.string.pc_end_free)) }
+        if (free) OutlinedButton({ vm.save(child) { it.copy(freeUntil = 0, cancelRequestFree = System.currentTimeMillis()) } }, Modifier.fillMaxWidth()) { Text(stringResource(R.string.pc_end_free)) }
         else {
             Text(stringResource(R.string.pc_free_now), style = MaterialTheme.typography.titleSmall)
             Text(stringResource(R.string.pc_free_hint), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
@@ -526,11 +573,12 @@ private fun AppPickDialog(child: ChildInfo, vm: ParentViewModel, onDismiss: () -
 @Composable
 private fun AppsCard(child: ChildInfo, p: ParentPolicy, vm: ParentViewModel) {
     var pick by remember { mutableStateOf(false) }
+    var pickAllowed by remember { mutableStateOf(false) }
     val labels = rememberLabels(child, vm)
     SectionCard(title = stringResource(R.string.pc_apps)) {
         Text(stringResource(R.string.pc_blocked_apps), style = MaterialTheme.typography.titleSmall)
         if (p.blockedApps.isEmpty()) Text(stringResource(R.string.pc_blocked_empty), style = MaterialTheme.typography.bodySmall)
-        p.blockedApps.forEach { pkg ->
+        p.blockedApps.filter { it != PLAY_STORE }.forEach { pkg ->
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                 Text("⛔ " + (labels[pkg] ?: pkg), Modifier.weight(1f))
                 IconButton({ vm.save(child) { it.copy(blockedApps = it.blockedApps - pkg) } }) { Icon(Icons.Default.Close, stringResource(R.string.pc_delete)) }
@@ -538,6 +586,20 @@ private fun AppsCard(child: ChildInfo, p: ParentPolicy, vm: ParentViewModel) {
         }
         TextButton({ pick = true }) { Text(stringResource(R.string.pc_block_app)) }
         HorizontalDivider(Modifier.padding(vertical = 8.dp))
+        Text(stringResource(R.string.pc_allowed_apps), style = MaterialTheme.typography.titleSmall)
+        Text(stringResource(R.string.pc_allowed_hint), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        p.allowedApps.forEach { pkg ->
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                Text("✅ " + (labels[pkg] ?: pkg), Modifier.weight(1f))
+                IconButton({ vm.save(child) { it.copy(allowedApps = it.allowedApps - pkg) } }) { Icon(Icons.Default.Close, stringResource(R.string.pc_delete)) }
+            }
+        }
+        TextButton({ pickAllowed = true }) { Text(stringResource(R.string.pc_add_allowed)) }
+        HorizontalDivider(Modifier.padding(vertical = 8.dp))
+        SwitchRow(stringResource(R.string.pc_play_block), PLAY_STORE in p.blockedApps, stringResource(R.string.pc_play_block_sub)) { on ->
+            vm.save(child) { it.copy(blockedApps = if (on) it.blockedApps + PLAY_STORE else it.blockedApps - PLAY_STORE) }
+        }
+        SwitchRow(stringResource(R.string.pc_purchase), p.purchaseProtection, stringResource(R.string.pc_purchase_sub)) { on -> vm.save(child) { it.copy(purchaseProtection = on) } }
         SwitchRow(stringResource(R.string.pc_new_apps), p.newAppsSince > 0, stringResource(R.string.pc_new_apps_sub)) { on ->
             vm.save(child) { it.copy(newAppsSince = if (on) System.currentTimeMillis() else 0, approvedApps = if (on) it.approvedApps else emptySet()) }
         }
@@ -556,8 +618,67 @@ private fun AppsCard(child: ChildInfo, p: ParentPolicy, vm: ParentViewModel) {
     }
     if (pick) AppPickDialog(child, vm, onDismiss = { pick = false }) { (pkg, _) ->
         pick = false
-        vm.save(child) { it.copy(blockedApps = it.blockedApps + pkg) }
+        vm.save(child) { it.copy(blockedApps = it.blockedApps + pkg, allowedApps = it.allowedApps - pkg) }
     }
+    if (pickAllowed) AppPickDialog(child, vm, onDismiss = { pickAllowed = false }) { (pkg, _) ->
+        pickAllowed = false
+        vm.save(child) { it.copy(allowedApps = it.allowedApps + pkg, blockedApps = it.blockedApps - pkg) }
+    }
+}
+
+private const val PLAY_STORE = "com.android.vending"
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun CategoriesCard(child: ChildInfo, p: ParentPolicy, vm: ParentViewModel) {
+    SectionCard(title = stringResource(R.string.pc_categories)) {
+        Text(stringResource(R.string.pc_categories_hint), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            listOf(AppCategory.GAMES, AppCategory.SOCIAL, AppCategory.ENTERTAINMENT, AppCategory.SHOPPING, AppCategory.NEWS, AppCategory.COMMUNICATION).forEach { c ->
+                val on = c.name in p.blockedCategories
+                FilterChip(selected = on, onClick = { vm.save(child) { it.copy(blockedCategories = if (on) it.blockedCategories - c.name else it.blockedCategories + c.name) } },
+                    label = { Text(categoryEmoji(c) + " " + categoryLabel(c)) })
+            }
+        }
+    }
+}
+
+@Composable
+private fun SitesCard(child: ChildInfo, p: ParentPolicy, vm: ParentViewModel) {
+    var text by remember { mutableStateOf("") }
+    SectionCard(title = stringResource(R.string.pc_sites)) {
+        Text(stringResource(R.string.pc_sites_hint), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        p.blockedSites.forEach { d ->
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                Text("🌐 $d", Modifier.weight(1f))
+                IconButton({ vm.save(child) { it.copy(blockedSites = it.blockedSites - d) } }) { Icon(Icons.Default.Close, stringResource(R.string.pc_delete)) }
+            }
+        }
+        val domain = cleanDomain(text)
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            OutlinedTextField(text, { text = it }, label = { Text(stringResource(R.string.pc_site_label)) }, singleLine = true, modifier = Modifier.weight(1f))
+            Button({ vm.save(child) { if (domain in it.blockedSites) it else it.copy(blockedSites = it.blockedSites + domain) }; text = "" },
+                enabled = domain.contains('.')) { Text(stringResource(R.string.pc_site_add)) }
+        }
+    }
+}
+
+/** "https://www.TikTok.com/foo" → "tiktok.com". */
+internal fun cleanDomain(s: String): String =
+    s.trim().lowercase().substringAfter("://").substringBefore('/').substringBefore('?').removePrefix("www.").filter { !it.isWhitespace() }
+
+@Composable
+private fun RemoveCard(child: ChildInfo, vm: ParentViewModel) {
+    var ask by remember { mutableStateOf(false) }
+    SectionCard(title = stringResource(R.string.pc_remove)) {
+        Text(stringResource(R.string.pc_remove_body, child.name), style = MaterialTheme.typography.bodySmall)
+        OutlinedButton({ ask = true }, Modifier.padding(top = 6.dp)) { Text(stringResource(R.string.pc_remove_btn, child.name)) }
+    }
+    if (ask) AlertDialog(onDismissRequest = { ask = false },
+        title = { Text(stringResource(R.string.pc_remove_confirm_title, child.name)) },
+        text = { Text(stringResource(R.string.pc_remove_confirm_body)) },
+        confirmButton = { TextButton({ ask = false; vm.removeChild(child) }) { Text(stringResource(R.string.pc_remove_btn, child.name), color = MaterialTheme.colorScheme.error) } },
+        dismissButton = { TextButton({ ask = false }) { Text(stringResource(R.string.cancel)) } })
 }
 
 @Composable
@@ -566,6 +687,10 @@ private fun ContentCard(child: ChildInfo, p: ParentPolicy, vm: ParentViewModel) 
         SwitchRow(stringResource(R.string.pc_adult), p.adultFilter, stringResource(R.string.pc_adult_sub)) { on -> vm.save(child) { it.copy(adultFilter = on) } }
         SwitchRow(stringResource(R.string.pc_net), p.netFilter, stringResource(R.string.pc_net_sub)) { on -> vm.save(child) { it.copy(netFilter = on) } }
         if (p.netFilter) Text(stringResource(R.string.pc_net_note), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        HorizontalDivider(Modifier.padding(vertical = 8.dp))
+        SwitchRow(stringResource(R.string.pc_shorts), p.blockShorts, stringResource(R.string.pc_shorts_sub)) { on -> vm.save(child) { it.copy(blockShorts = on) } }
+        SwitchRow(stringResource(R.string.pc_reels), p.blockReels, stringResource(R.string.pc_reels_sub)) { on -> vm.save(child) { it.copy(blockReels = on) } }
+        SwitchRow(stringResource(R.string.pc_browsers), p.blockBrowsers, stringResource(R.string.pc_browsers_sub)) { on -> vm.save(child) { it.copy(blockBrowsers = on) } }
     }
 }
 
