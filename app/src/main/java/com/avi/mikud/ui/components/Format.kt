@@ -64,6 +64,12 @@ fun reasonText(r: BlockReason, profile: String?): String = when (r) {
     BlockReason.CONTENT_RULE -> stringResource(R.string.reason_content, profile ?: "")
     BlockReason.STRICT_MODE -> stringResource(R.string.reason_strict)
     BlockReason.PURCHASE -> stringResource(R.string.reason_purchase)
+    BlockReason.PARENT_LOCK -> stringResource(R.string.reason_parent_lock)
+    BlockReason.PARENT_SCHEDULE -> if (profile != null) stringResource(R.string.reason_parent_window_named, profile) else stringResource(R.string.reason_parent_window)
+    BlockReason.PARENT_LIMIT -> stringResource(R.string.reason_parent_limit)
+    BlockReason.PARENT_APP -> stringResource(R.string.reason_parent_app)
+    BlockReason.PARENT_NEW_APP -> stringResource(R.string.reason_parent_new_app)
+    BlockReason.SHABBAT -> stringResource(R.string.reason_shabbat)
     BlockReason.NONE -> ""
 }
 

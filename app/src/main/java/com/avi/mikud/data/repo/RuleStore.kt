@@ -39,7 +39,13 @@ data class RulesSnapshot(
     val settings: AppSettings = AppSettings(),
     val loaded: Boolean = false,
     val context: com.avi.mikud.domain.model.DeviceContext = com.avi.mikud.domain.model.DeviceContext(),
-)
+    /** Child phone: the parent's rules. */
+    val parentPolicy: com.avi.mikud.domain.model.ParentPolicy? = null,
+) {
+    val supervised get() = settings.familyRole == "child" && parentPolicy != null
+    /** The adult filter is on – by the user, or by the parent on a supervised phone. */
+    val adultOn get() = settings.adultFilter || (supervised && parentPolicy?.adultFilter == true)
+}
 
 /**
  * Keeps an always-up-to-date in-memory snapshot of all rules so the accessibility service can decide
@@ -63,6 +69,7 @@ class RuleStore @Inject constructor(
         profiles.profiles, store.quickBlock, store.strict, store.pomodoroRun, store.settings,
     ) { p, q, s, pr, st -> RulesSnapshot(p, q, s, pr, st, true) }
         .combine(tracker.state) { snap, c -> snap.copy(context = c) }
+        .combine(store.parentPolicy) { snap, pp -> snap.copy(parentPolicy = pp) }
         .stateIn(scope, SharingStarted.Eagerly, RulesSnapshot())
 
     init {
@@ -80,7 +87,8 @@ class RuleStore @Inject constructor(
 
     @Volatile private var adultCache: Pair<AppSettings?, AdultFilter?> = null to null
 
-    private fun adultFilter(s: AppSettings): AdultFilter? {
+    private fun adultFilter(s0: AppSettings, forced: Boolean): AdultFilter? {
+        val s = if (forced && !s0.adultFilter) s0.copy(adultFilter = true) else s0
         if (!s.adultFilter) return null
         val c = adultCache
         if (c.first?.adultExceptions == s.adultExceptions && c.first?.adultCustomDomains == s.adultCustomDomains &&
@@ -111,11 +119,29 @@ class RuleStore @Inject constructor(
             categoryOf = apps::categoryOf,
             usage = usage.source,
             enforcementAvailable = if (withPermissions) perms.accessibility() else true,
-            adultFilter = adultFilter(snap.settings),
+            adultFilter = adultFilter(snap.settings, snap.adultOn),
+            parent = parentState(now, snap, cal),
             purchaseProtection = snap.settings.purchaseProtection,
             supportedBrowsers = BrowserSupport.URL_BAR_IDS.keys,
             allBrowsers = apps.browsers,
-        ).withFamilyRelease(snap.settings.familyReleaseUntil)
+        ).withFamilyRelease(maxOf(snap.settings.familyReleaseUntil, if (snap.supervised) snap.parentPolicy!!.freeUntil else 0L))
+    }
+
+    @Volatile private var shabbatCache: Pair<Long, Long?> = 0L to null
+
+    private fun parentState(now: Long, snap: RulesSnapshot, cal: CalendarSpec): com.avi.mikud.domain.engine.ParentState? {
+        if (!snap.supervised) return null
+        val p = snap.parentPolicy!!
+        val shabbat = if (!p.shabbat) null else {
+            val c = shabbatCache
+            if (now / 60_000 == c.first) c.second else {
+                val v = runCatching { com.avi.mikud.domain.engine.Shabbat.lockedUntil(now, cal.zone, com.avi.mikud.data.system.JewishHolidays::isYomTov) }.getOrNull()
+                shabbatCache = now / 60_000 to v; v
+            }
+        }
+        val unapproved = if (p.newAppsSince <= 0) emptySet() else apps.installedAfter(p.newAppsSince) - p.approvedApps
+        return com.avi.mikud.domain.engine.ParentState(p, snap.settings.familyReleaseUntil, shabbat, unapproved,
+            com.avi.mikud.domain.engine.Periods.logicalDate(now, cal).toString())
     }
 
     /** This phone is supervised by a parent (parent mode, child side). */

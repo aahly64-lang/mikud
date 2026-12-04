@@ -159,13 +159,15 @@ class Notifier @Inject constructor(
     }
 
     fun cancelServiceWarning() = NotificationManagerCompat.from(context).cancel(6)
+    fun cancel(id: Int) = NotificationManagerCompat.from(context).cancel(id)
 
     fun report(title: String, body: String) = post(CH_REPORTS, 7, title, body)
 
-    fun post(channel: String, id: Int, title: String, body: String?, sound: Boolean = true, vibrate: Boolean = true) {
+    fun post(channel: String, id: Int, title: String, body: String?, sound: Boolean = true, vibrate: Boolean = true, action: String? = null) {
         if (ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED &&
             android.os.Build.VERSION.SDK_INT >= 33) return
-        val pi = PendingIntent.getActivity(context, 0, Intent(context, MainActivity::class.java), PendingIntent.FLAG_IMMUTABLE)
+        val pi = PendingIntent.getActivity(context, id, Intent(context, MainActivity::class.java).setAction(action),
+            PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
         val b = NotificationCompat.Builder(context, channel)
             .setSmallIcon(R.drawable.ic_stat_mikud)
             .setContentTitle(title)

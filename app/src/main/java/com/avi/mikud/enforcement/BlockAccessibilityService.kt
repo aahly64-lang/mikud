@@ -53,6 +53,7 @@ class BlockAccessibilityService : AccessibilityService() {
     @Inject lateinit var store: StateStore
     @Inject lateinit var notifier: Notifier
     @Inject lateinit var family: com.avi.mikud.data.family.FamilyRepository
+    @Inject lateinit var parentControl: ParentControl
 
     private val main = Handler(Looper.getMainLooper())
     private lateinit var workerThread: HandlerThread
@@ -111,15 +112,24 @@ class BlockAccessibilityService : AccessibilityService() {
         ContextCompat.registerReceiver(this, packageReceiver, pf, ContextCompat.RECEIVER_NOT_EXPORTED)
         main.postDelayed(tick, TICK_MS)
         main.post(heartbeat)
-        // Parent mode (child phone): while a release request is open, ask the server every 15 s.
+        // Parent mode (child phone): ask the server for the parent's rules about once a minute while the
+        // screen is on (every 15 s while a release request is open).
         scope.launch {
+            var last = 0L
+            kotlinx.coroutines.delay(3_000)
             while (true) {
-                kotlinx.coroutines.delay(15_000)
-                if (!rules.childMode() || !family.hasOpenRequest()) continue
-                when (runCatching { family.sync() }.getOrNull()) {
-                    "approved" -> notifier.post(com.avi.mikud.work.Notifier.CH_ALERTS, 21, getString(R.string.fam_approved_title), getString(R.string.fam_approved_body))
-                    "denied" -> notifier.post(com.avi.mikud.work.Notifier.CH_ALERTS, 21, getString(R.string.fam_denied_title), null)
+                if (rules.childMode()) {
+                    val open = family.hasOpenRequest()
+                    val now = SystemClock.elapsedRealtime()
+                    if (open || (screenOn && now - last >= 60_000) || now - last >= 15 * 60_000) {
+                        last = now
+                        when (parentControl.sync()) {
+                            "approved" -> notifier.post(com.avi.mikud.work.Notifier.CH_ALERTS, 21, getString(R.string.fam_approved_title), getString(R.string.fam_approved_body))
+                            "denied" -> notifier.post(com.avi.mikud.work.Notifier.CH_ALERTS, 21, getString(R.string.fam_denied_title), null)
+                        }
+                    }
                 }
+                kotlinx.coroutines.delay(15_000)
             }
         }
         notifier.cancelServiceWarning()
@@ -265,7 +275,10 @@ class BlockAccessibilityService : AccessibilityService() {
             performGlobalAction(if (installer) GLOBAL_ACTION_BACK else GLOBAL_ACTION_HOME)
             Toast.makeText(this, getString(R.string.protect_guard_toast), Toast.LENGTH_LONG).show()
         }
-        scope.launch { events.insert(BlockEventEntity(ts = System.currentTimeMillis(), pkg = pkg, kind = "GUARD", reason = "PROTECTION", profileId = null)) }
+        scope.launch {
+            events.insert(BlockEventEntity(ts = System.currentTimeMillis(), pkg = pkg, kind = "GUARD", reason = "PROTECTION", profileId = null))
+            if (rules.childMode()) parentControl.report(if (installer) "uninstall_try" else "settings_try")
+        }
     }
 
     private fun checkPurchase(pkg: String) {
@@ -298,7 +311,7 @@ class BlockAccessibilityService : AccessibilityService() {
         val isYt = pkg == ContentDetectors.YOUTUBE_SHORTS.first
         val isIg = pkg == ContentDetectors.INSTAGRAM_REELS.first
         if (browserIds == null && !isYt && !isIg) return
-        val hasWeb = snap.settings.adultFilter || snap.profiles.any { it.enabled && it.websites.isNotEmpty() } || (snap.quickBlock?.websites?.isNotEmpty() == true)
+        val hasWeb = snap.adultOn || snap.profiles.any { it.enabled && it.websites.isNotEmpty() } || (snap.quickBlock?.websites?.isNotEmpty() == true)
         val hasContent = snap.profiles.any { it.enabled && it.contentRules.isNotEmpty() }
         if (browserIds != null && !hasWeb) return
         if ((isYt || isIg) && !hasContent) return
@@ -375,6 +388,9 @@ class BlockAccessibilityService : AccessibilityService() {
             private set
 
         val isRunning: Boolean get() = instance != null
+
+        /** The app on screen now (for the parent's status view). */
+        val foregroundPackage: String? get() = instance?.foreground
 
         fun requestReevaluate(context: Context) {
             context.sendBroadcast(Intent(ACTION_REEVALUATE).setPackage(context.packageName))

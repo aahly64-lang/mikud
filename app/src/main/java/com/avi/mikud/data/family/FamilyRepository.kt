@@ -4,7 +4,9 @@ import com.avi.mikud.data.db.AuditEntity
 import com.avi.mikud.data.db.MiscDao
 import com.avi.mikud.data.prefs.StateStore
 import com.avi.mikud.data.repo.RuleStore
+import com.avi.mikud.domain.model.ParentPolicy
 import com.avi.mikud.domain.security.PinHasher
+import com.avi.mikud.util.AppJson
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonPrimitive
@@ -24,6 +26,15 @@ import javax.inject.Singleton
 )
 data class PendingRequest(val id: String, val childName: String, val minutes: Int, val reason: String)
 
+@Serializable data class ChildEvent(val type: String, val at: Long)
+
+/** One child as the parent sees it. */
+data class ChildInfo(
+    val id: String, val name: String, val seen: Long?, val report: ChildReport?, val policy: ParentPolicy?,
+    val events: List<ChildEvent>,
+)
+data class ParentOverview(val requests: List<PendingRequest>, val children: List<ChildInfo>, val serverVersion: Int, val serverNow: Long)
+
 /**
  * Parent mode. The parent's phone creates a family (name, recovery email, backup password) and shows a
  * short family code; the child's phone types it once. The child asks for free time, the parent approves
@@ -33,6 +44,7 @@ data class PendingRequest(val id: String, val childName: String, val minutes: In
  */
 @Singleton
 class FamilyRepository @Inject constructor(
+    private val reporter: dagger.Lazy<ChildReporter>,
     private val api: FamilyApi,
     private val store: StateStore,
     private val rules: RuleStore,
@@ -83,9 +95,60 @@ class FamilyRepository @Inject constructor(
         return reqs to kids
     }
 
-    suspend fun decide(requestId: String, approve: Boolean): String? {
+    /** Everything the "מצב הורה" tab shows. null = couldn't reach the server. */
+    suspend fun overview(): ParentOverview? {
+        val p = parent() ?: return null
+        val r = api.call("parentState", *pAuth(p))
+        if (!r.ok) return null
+        val reqs = r.body!!["requests"]?.jsonArray.orEmpty().map { e ->
+            val o = e.jsonObject
+            PendingRequest(o.s("id"), o.s("childName"), o.s("minutes").toDoubleOrNull()?.toInt() ?: 15, o.s("reason"))
+        }
+        val kids = r.body["children"]?.jsonArray.orEmpty().map { e ->
+            val o = e.jsonObject
+            ChildInfo(
+                id = o.s("id"), name = o.s("name"),
+                seen = o.s("seen").toDoubleOrNull()?.toLong(),
+                report = (o["status"] as? kotlinx.serialization.json.JsonObject)?.let { runCatching { AppJson.decodeFromJsonElement(ChildReport.serializer(), it) }.getOrNull() },
+                policy = (o["policy"] as? kotlinx.serialization.json.JsonObject)?.let { runCatching { AppJson.decodeFromJsonElement(ParentPolicy.serializer(), it) }.getOrNull() },
+                events = (o["events"] as? kotlinx.serialization.json.JsonArray).orEmpty().mapNotNull { runCatching { AppJson.decodeFromJsonElement(ChildEvent.serializer(), it) }.getOrNull() },
+            )
+        }
+        return ParentOverview(reqs, kids, r.str("serverVersion")?.toDoubleOrNull()?.toInt() ?: 1, r.str("now")?.toDoubleOrNull()?.toLong() ?: System.currentTimeMillis())
+    }
+
+    /** Saves a child's rules on the server. "bad_op" = the server is still the old version. */
+    suspend fun setPolicy(childId: String, policy: ParentPolicy): String? {
         val p = parent() ?: return "auth"
-        return api.call("decide", *pAuth(p), "requestId" to requestId, "approve" to approve).error
+        val r = api.call("setPolicy", *pAuth(p), "deviceId" to childId, "policy" to AppJson.encodeToJsonElement(ParentPolicy.serializer(), policy))
+        if (r.ok) log("policy saved")
+        return r.error
+    }
+
+    /** The apps on a child's phone: package to label. */
+    suspend fun childApps(childId: String): List<Pair<String, String>>? {
+        val p = parent() ?: return null
+        val r = api.call("childApps", *pAuth(p), "deviceId" to childId)
+        if (!r.ok) return null
+        return r.body!!["apps"]?.jsonArray.orEmpty().mapNotNull { e ->
+            val a = (e as? kotlinx.serialization.json.JsonArray) ?: return@mapNotNull null
+            if (a.size < 2) null else a[0].jsonPrimitive.content to a[1].jsonPrimitive.content
+        }
+    }
+
+    suspend fun clearEvents(childId: String): String? {
+        val p = parent() ?: return "auth"
+        return api.call("clearEvents", *pAuth(p), "deviceId" to childId).error
+    }
+
+    suspend fun removeChild(childId: String): String? {
+        val p = parent() ?: return "auth"
+        return api.call("removeChild", *pAuth(p), "deviceId" to childId).error
+    }
+
+    suspend fun decide(requestId: String, approve: Boolean, minutes: Int? = null): String? {
+        val p = parent() ?: return "auth"
+        return api.call("decide", *pAuth(p), "requestId" to requestId, "approve" to approve, "minutes" to minutes).error
     }
 
     suspend fun setBackupPassword(password: String): String? {
@@ -117,7 +180,8 @@ class FamilyRepository @Inject constructor(
         if (!r.ok) return r.error
         val link = ChildLink(r.str("familyId")!!, r.str("deviceId")!!, r.str("deviceKey")!!, r.str("parentName").orEmpty(), childName,
             r.obj("backup")?.get("h")?.jsonPrimitive?.contentOrNull)
-        saveChild(link); setRole("child"); store.putString("fam_req", null); log("joined family")
+        saveChild(link); setRole("child"); store.putString("fam_req", null); store.setParentPolicy(null)
+        store.putString("fam_rep_at", null); store.putString("fam_apps_hash", null); log("joined family")
         return null
     }
 
@@ -139,10 +203,36 @@ class FamilyRepository @Inject constructor(
     suspend fun sync(): String? {
         val c = child() ?: return null
         val rid = store.getString("fam_req")
-        val r = api.call("childSync", *cAuth(c), "requestId" to rid)
+        val now = System.currentTimeMillis()
+        val policy = store.parentPolicyNow()
+        // The status goes up every few minutes (or right away when something changed), the app list a few times a day.
+        val rep = runCatching { reporter.get().report() }.getOrNull()
+        val repKey = rep?.let { listOf(it.st, it.a11y, it.adm, it.vpn, it.vpnNeedsOk, it.pend.size, it.left / 5).joinToString() }
+        val lastRep = store.getString("fam_rep_at")?.toLongOrNull() ?: 0L
+        val sendRep = rep != null && (now - lastRep > 5 * 60_000L || repKey != store.getString("fam_rep_key"))
+        val appList = if (sendRep) runCatching { reporter.get().appList() }.getOrNull() else null
+        val appsHash = appList?.hashCode()?.toString()
+        val lastApps = store.getString("fam_apps_at")?.toLongOrNull() ?: 0L
+        val sendApps = appList != null && appList.isNotEmpty() && (appsHash != store.getString("fam_apps_hash") || now - lastApps > 6 * 3_600_000L)
+        val events = pendingEvents()
+        val r = api.call("childSync", *cAuth(c), "requestId" to rid,
+            "policyVersion" to (policy?.version ?: 0L),
+            "status" to if (sendRep) AppJson.encodeToJsonElement(ChildReport.serializer(), rep!!) else null,
+            "apps" to if (sendApps) kotlinx.serialization.json.JsonArray(appList!!.map { kotlinx.serialization.json.JsonArray(it.map(::JsonPrimitive)) }) else null,
+            "events" to if (events.isNotEmpty()) AppJson.encodeToJsonElement(kotlinx.serialization.builtins.ListSerializer(ChildEvent.serializer()), events) else null,
+        )
         if (!r.ok) {
-            if (r.error == "auth") { saveChild(null); setRole("") ; log("removed from family by parent") }
+            if (r.error == "auth") { saveChild(null); setRole(""); store.setParentPolicy(null); log("removed from family by parent") }
             return null
+        }
+        if (sendRep) { store.putString("fam_rep_at", now.toString()); store.putString("fam_rep_key", repKey) }
+        if (sendApps) { store.putString("fam_apps_at", now.toString()); store.putString("fam_apps_hash", appsHash) }
+        if (events.isNotEmpty()) store.putString("fam_events", null)
+        (r.body!!["policy"] as? kotlinx.serialization.json.JsonObject)?.let { o ->
+            runCatching { AppJson.decodeFromJsonElement(ParentPolicy.serializer(), o) }.getOrNull()?.let { np ->
+                store.setParentPolicy(np); log("parent rules updated")
+                onPolicyChanged?.invoke(np)
+            }
         }
         val backup = r.obj("backup")?.get("h")?.jsonPrimitive?.contentOrNull
         if (backup != c.backup || r.str("emailHint") != c.emailHint) saveChild(c.copy(backup = backup, emailHint = r.str("emailHint").orEmpty(), parentName = r.str("parentName") ?: c.parentName))
@@ -159,6 +249,24 @@ class FamilyRepository @Inject constructor(
     }
 
     suspend fun hasOpenRequest() = store.getString("fam_req") != null
+
+    /** Set by the enforcement layer: applies new rules right away (re-check the app on screen, network filter). */
+    @Volatile var onPolicyChanged: ((ParentPolicy) -> Unit)? = null
+
+    /** Child phone: remembers something the parent should hear about (sent with the next sync). */
+    suspend fun reportEvent(type: String) {
+        if (child() == null) return
+        val list = pendingEvents().toMutableList()
+        val now = System.currentTimeMillis()
+        // The same thing twice within a minute is one event.
+        if (list.any { it.type == type && now - it.at < 60_000 }) return
+        list += ChildEvent(type, now)
+        store.putString("fam_events", AppJson.encodeToString(kotlinx.serialization.builtins.ListSerializer(ChildEvent.serializer()), list.takeLast(20)))
+    }
+
+    private suspend fun pendingEvents(): List<ChildEvent> = store.getString("fam_events")?.let {
+        runCatching { AppJson.decodeFromString(kotlinx.serialization.builtins.ListSerializer(ChildEvent.serializer()), it) }.getOrNull()
+    }.orEmpty()
 
     /** The backup password, checked on this phone (works offline). Opens Mikud's settings for 15 minutes. */
     suspend fun unlockWithBackup(password: String): Boolean {
@@ -185,7 +293,7 @@ class FamilyRepository @Inject constructor(
     /** Leaves parent mode on this phone – only while the settings are open (parent's OK). */
     suspend fun leaveAsChild(): String? {
         if (rules.protectionActive()) return "protected"
-        saveChild(null); setRole(if (parent() != null) "parent" else ""); log("left family")
+        saveChild(null); setRole(if (parent() != null) "parent" else ""); store.setParentPolicy(null); log("left family")
         return null
     }
 

@@ -54,6 +54,8 @@ data class EngineState(
     val allBrowsers: Set<String> = emptySet(),
     /** Minutes before a budget runs out at which WARN is returned. */
     val warnBeforeMs: Long = 2 * 60_000L,
+    /** Supervised child: the parent's rules (null = not supervised). */
+    val parent: ParentState? = null,
 )
 
 data class AdultFilter(
@@ -101,6 +103,10 @@ fun EngineState.withFamilyRelease(until: Long): EngineState =
     if (now < until) copy(profiles = emptyList(), quickBlock = null, pomodoro = null) else this
 
 class BlockingEngine {
+    companion object {
+        val PARENT_REASONS = setOf(BlockReason.PARENT_LOCK, BlockReason.PARENT_SCHEDULE, BlockReason.PARENT_LIMIT,
+            BlockReason.PARENT_APP, BlockReason.PARENT_NEW_APP, BlockReason.SHABBAT)
+    }
 
     // ---------------------------------------------------------------- apps
 
@@ -134,6 +140,14 @@ class BlockingEngine {
                     warn = Decision(DecisionType.WARN, BlockReason.USAGE_LIMIT, p.id, p.name, remainingMs = r.warnRemainingMs)
                 }
             }
+        }
+
+        ParentRules.match(pkg, essential, st)?.let { matches += it }
+        if (matches.isEmpty() && !essential && st.parent != null) {
+            val left = ParentRules.remainingMs(st)
+            val w = warn
+            if (left != null && left in 1..st.warnBeforeMs && (w == null || left < (w.remainingMs ?: Long.MAX_VALUE)))
+                warn = Decision(DecisionType.WARN, BlockReason.PARENT_LIMIT, remainingMs = left)
         }
 
         if (matches.isEmpty()) return warn ?: Decision.ALLOW
@@ -367,6 +381,7 @@ class BlockingEngine {
         val primary = matches.maxWith(compareBy<Match> { it.until ?: Long.MAX_VALUE })
         val strict = strictActive(st.strict, st.now)
         val next = when {
+            primary.reason in PARENT_REASONS -> NextAction.ASK_PARENT
             strict -> NextAction.REQUEST_UNLOCK
             primary.reason == BlockReason.USAGE_LIMIT || primary.reason == BlockReason.OPEN_LIMIT -> NextAction.WAIT
             primary.reason == BlockReason.ADULT_CONTENT || primary.reason == BlockReason.PURCHASE -> NextAction.NONE

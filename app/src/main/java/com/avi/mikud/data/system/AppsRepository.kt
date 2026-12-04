@@ -101,6 +101,20 @@ class AppsRepository @Inject constructor(
         return b
     }
 
+    @Volatile private var installCache: Triple<Long, List<InstalledApp>, Set<String>>? = null
+
+    /** Launchable apps first installed after [since] (for "new apps need the parent's OK"). */
+    fun installedAfter(since: Long): Set<String> {
+        val list = _apps.value
+        installCache?.let { (s, l, r) -> if (s == since && l === list) return r }
+        val r = list.filter { !it.isSystem && it.packageName !in protectedPackages }.filter { a ->
+            val t = runCatching { pm.getPackageInfo(a.packageName, 0).firstInstallTime }.getOrDefault(0L)
+            t > since
+        }.map { it.packageName }.toSet()
+        installCache = Triple(since, list, r)
+        return r
+    }
+
     fun isInstalled(pkg: String) = runCatching { pm.getApplicationInfo(pkg, 0); true }.getOrDefault(false)
 
     /** Default phone / SMS apps, used as initial "essential apps". */

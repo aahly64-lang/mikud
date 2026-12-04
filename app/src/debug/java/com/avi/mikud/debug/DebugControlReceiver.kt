@@ -20,8 +20,21 @@ import javax.inject.Inject
 class DebugControlReceiver : BroadcastReceiver() {
     @Inject lateinit var control: ControlRepository
     @Inject lateinit var family: com.avi.mikud.data.family.FamilyApi
+    @Inject lateinit var store: com.avi.mikud.data.prefs.StateStore
 
     override fun onReceive(context: Context, intent: Intent) {
+        if (intent.hasExtra("parentLock")) {
+            // Acts like a supervised child's phone whose parent pressed "lock now" (or clears it again).
+            val on = intent.getBooleanExtra("parentLock", false)
+            val pending = goAsync()
+            CoroutineScope(Dispatchers.IO).launch {
+                store.updateSettings { it.copy(familyRole = if (on) "child" else "") }
+                store.setParentPolicy(if (on) com.avi.mikud.domain.model.ParentPolicy(version = 1, lockUntil = com.avi.mikud.domain.model.ParentPolicy.FOREVER) else null)
+                Log.i("MikudSmoke", "parent lock: $on")
+                pending.finish()
+            }
+            return
+        }
         if (intent.getBooleanExtra("ping", false)) {
             val pending = goAsync()
             CoroutineScope(Dispatchers.IO).launch {
