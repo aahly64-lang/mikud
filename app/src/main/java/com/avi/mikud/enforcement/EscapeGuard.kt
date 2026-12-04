@@ -15,6 +15,15 @@ object EscapeGuard {
 
     fun isInstaller(pkg: String) = pkg.contains("packageinstaller")
 
+    /**
+     * The installer is closed only when it is about to UNINSTALL Mikud. Installing an update over Mikud
+     * ("Do you want to update this app?") must stay possible, or a protected phone can never be updated.
+     */
+    fun isUninstallText(text: String): Boolean {
+        val t = text.lowercase()
+        return listOf("uninstall", "הסר", "להסיר", "הסרה").any { t.contains(it) }
+    }
+
     fun labels(ctx: Context): Set<String> = setOfNotNull(
         ctx.getString(R.string.app_name),
         runCatching { ctx.applicationInfo.loadLabel(ctx.packageManager).toString() }.getOrNull(),

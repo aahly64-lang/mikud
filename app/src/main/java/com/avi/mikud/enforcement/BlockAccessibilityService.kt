@@ -235,18 +235,21 @@ class BlockAccessibilityService : AccessibilityService() {
         // Walk the tree ourselves: Compose-based Settings (Android 14 "SPA") may expose the name
         // as text or as content description, which findAccessibilityNodeInfosByText can miss.
         var hit = false
+        var mentioned = false
         val stack = ArrayDeque<android.view.accessibility.AccessibilityNodeInfo>()
         roots.forEach { runCatching { it.refresh() }; stack.add(it) }
         var visited = 0
         val seenText = StringBuilder()
+        val allText = StringBuilder()
         while (stack.isNotEmpty() && visited < 1500 && !hit) {
             val n = stack.removeLast(); visited++
             val txt = (n.text?.toString().orEmpty() + " " + n.contentDescription?.toString().orEmpty())
             if (com.avi.mikud.BuildConfig.DEBUG && txt.isNotBlank() && seenText.length < 600) {
                 val r0 = android.graphics.Rect(); n.getBoundsInScreen(r0); seenText.append("[${txt.trim().take(24)}@${r0.top}]")
             }
+            if (installer) allText.append(txt).append(' ')
             if (labels.any { txt.contains(it) }) {
-                if (installer) hit = true else {
+                if (installer) mentioned = true else {
                     val r = android.graphics.Rect(); n.getBoundsInScreen(r)
                     // Mikud's own pages show its name in the header area (upper part; Android 14 app info puts it at ~43%).
                     if (r.top in 0 until (h * 0.6).toInt()) hit = true
@@ -254,6 +257,8 @@ class BlockAccessibilityService : AccessibilityService() {
             }
             for (i in 0 until n.childCount) runCatching { n.getChild(i) }.getOrNull()?.let { stack.add(it) }
         }
+        // Installer: only an uninstall of Mikud is closed; an update install goes through.
+        if (installer && mentioned && EscapeGuard.isUninstallText(allText.toString())) hit = true
         android.util.Log.d("MikudGuard", "pkg=$pkg roots=${roots.size} visited=$visited hit=$hit h=$h labels=$labels $seenText")
         if (!hit) return
         main.post {
