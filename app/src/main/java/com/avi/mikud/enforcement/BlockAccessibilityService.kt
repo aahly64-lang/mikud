@@ -311,8 +311,9 @@ class BlockAccessibilityService : AccessibilityService() {
         val isYt = pkg == ContentDetectors.YOUTUBE_SHORTS.first
         val isIg = pkg == ContentDetectors.INSTAGRAM_REELS.first
         if (browserIds == null && !isYt && !isIg) return
-        val hasWeb = snap.adultOn || snap.profiles.any { it.enabled && it.websites.isNotEmpty() } || (snap.quickBlock?.websites?.isNotEmpty() == true)
-        val hasContent = snap.profiles.any { it.enabled && it.contentRules.isNotEmpty() }
+        val pp = snap.parentPolicy?.takeIf { snap.supervised }
+        val hasWeb = snap.adultOn || pp?.blockedSites?.isNotEmpty() == true || snap.profiles.any { it.enabled && it.websites.isNotEmpty() } || (snap.quickBlock?.websites?.isNotEmpty() == true)
+        val hasContent = snap.profiles.any { it.enabled && it.contentRules.isNotEmpty() } || pp?.blockShorts == true || pp?.blockReels == true
         if (browserIds != null && !hasWeb) return
         if ((isYt || isIg) && !hasContent) return
         val now = SystemClock.elapsedRealtime()

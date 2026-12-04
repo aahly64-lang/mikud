@@ -231,6 +231,10 @@ class FamilyRepository @Inject constructor(
         (r.body!!["policy"] as? kotlinx.serialization.json.JsonObject)?.let { o ->
             runCatching { AppJson.decodeFromJsonElement(ParentPolicy.serializer(), o) }.getOrNull()?.let { np ->
                 store.setParentPolicy(np); log("parent rules updated")
+                // The parent pressed "lock" / "end free time": a request-approved free time ends too.
+                if (np.cancelRequestFree > (policy?.cancelRequestFree ?: 0L)) {
+                    store.updateSettings { it.copy(familyReleaseUntil = 0) }; log("approved free time cancelled by parent")
+                }
                 onPolicyChanged?.invoke(np)
             }
         }

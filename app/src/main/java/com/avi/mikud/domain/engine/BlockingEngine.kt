@@ -181,6 +181,9 @@ class BlockingEngine {
             matches += m.copy(reason = BlockReason.WEBSITE, detail = rule)
         }
         st.adultFilter?.hit(url)?.let { matches += Match(BlockReason.ADULT_CONTENT, null, null, null, it) }
+        st.parent?.policy?.blockedSites?.takeIf { it.isNotEmpty() }?.let { sites ->
+            WebRules.firstMatch(sites, url)?.let { matches += Match(BlockReason.PARENT_APP, null, null, null, it) }
+        }
         if (matches.isEmpty()) return Decision.ALLOW
         return blockDecision(matches, st)
     }
@@ -210,6 +213,11 @@ class BlockingEngine {
     fun evaluateContent(pkg: String, rule: ContentRule, st: EngineState): Decision {
         val matches = st.profiles.filter { it.enabled && it.pausedUntil <= st.now && rule in it.contentRules }
             .mapNotNull { p -> profileStatus(p, null, st).match?.copy(reason = BlockReason.CONTENT_RULE, detail = rule.name) }
+            .toMutableList()
+        st.parent?.policy?.let { p ->
+            if ((rule == ContentRule.YOUTUBE_SHORTS && p.blockShorts) || (rule == ContentRule.INSTAGRAM_REELS && p.blockReels))
+                matches += Match(BlockReason.CONTENT_RULE, null, null, null, rule.name)
+        }
         if (matches.isEmpty()) return Decision.ALLOW
         return blockDecision(matches, st)
     }

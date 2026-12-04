@@ -20,6 +20,9 @@ data class ParentState(
     val today: String = "",
 ) {
     fun freeUntil() = maxOf(policy.freeUntil, requestFreeUntil)
+
+    /** Free time is shown/used only while no lock is on. */
+    fun locked(now: Long) = now < policy.lockUntil
 }
 
 object ParentRules {
@@ -31,10 +34,14 @@ object ParentRules {
         val now = st.now
         // The parent's own choices win over the child's "essential" list.
         if (pkg in p.blockedApps) return Match(BlockReason.PARENT_APP, null, null, null)
+        if (pkg in p.allowedApps) return null
         if (pkg in ps.unapprovedApps) return Match(BlockReason.PARENT_NEW_APP, null, null, null)
+        if (p.blockedCategories.isNotEmpty() && st.categoryOf(pkg).name in p.blockedCategories) return Match(BlockReason.PARENT_APP, null, null, null)
+        if (p.blockBrowsers && pkg in st.allBrowsers) return Match(BlockReason.PARENT_APP, null, null, null)
         if (essential) return null
-        if (now < ps.freeUntil()) return null
+        // "Lock now" always wins, also over free time that was approved earlier.
         if (now < p.lockUntil) return Match(BlockReason.PARENT_LOCK, null, null, p.lockUntil.takeIf { it < ParentPolicy.FOREVER })
+        if (now < ps.freeUntil()) return null
         ps.shabbatUntil?.let { return Match(BlockReason.SHABBAT, null, null, it) }
         activeWindow(p.windows, now, st.calendar.zone)?.let { (w, end) -> return Match(BlockReason.PARENT_SCHEDULE, null, w.name.ifBlank { null }, end) }
         p.appLimits[pkg]?.let { lim ->
@@ -88,8 +95,8 @@ object ParentRules {
         val ps = st.parent ?: return "normal"
         val now = st.now
         return when {
-            now < ps.freeUntil() -> "free"
             now < ps.policy.lockUntil -> "lock"
+            now < ps.freeUntil() -> "free"
             ps.shabbatUntil != null -> "shabbat"
             activeWindow(ps.policy.windows, now, st.calendar.zone) != null -> "window"
             ps.policy.dailyLimitMin > 0 && totalUsedMs(st) >= allowedMs(ps) -> "limit"

@@ -9,6 +9,8 @@ import com.avi.mikud.domain.engine.NextAction
 import com.avi.mikud.domain.engine.ParentState
 import com.avi.mikud.domain.engine.Shabbat
 import com.avi.mikud.domain.engine.UsageSource
+import com.avi.mikud.domain.model.AppCategory
+import com.avi.mikud.domain.model.ContentRule
 import com.avi.mikud.domain.model.LimitPeriod
 import com.avi.mikud.domain.model.ParentPolicy
 import com.avi.mikud.domain.model.TimeWindow
@@ -122,5 +124,37 @@ class ParentRulesTest {
         val chain = Shabbat.lockedUntil(at(2026, 12, 5, 12), zone, yt)!!
         assertEquals(6, ZonedDateTime.ofInstant(java.time.Instant.ofEpochMilli(chain), zone).dayOfMonth)
         assertNotNull(Shabbat.lockedUntil(at(2026, 12, 5, 18), zone, yt))
+    }
+
+    @Test fun lockBeatsFreeTimeApprovedEarlier() {
+        val now = at(2026, 12, 2, 12)
+        val p = ParentPolicy(lockUntil = now + 60_000, freeUntil = now + 3_600_000)
+        assertEquals(BlockReason.PARENT_LOCK, engine.evaluateApp("com.game", st(p, now) { it.copy(requestFreeUntil = now + 3_600_000) }).reason)
+        assertEquals(BlockReason.PARENT_LOCK, engine.evaluateApp("com.game", st(ParentPolicy(lockUntil = now + 60_000), now) { it.copy(requestFreeUntil = now + 3_600_000) }).reason)
+    }
+
+    @Test fun alwaysAllowedAppsWorkWhileLockedUnlessBlocked() {
+        val now = at(2026, 12, 2, 12)
+        val p = ParentPolicy(lockUntil = ParentPolicy.FOREVER, allowedApps = setOf("com.maps", "com.tiktok"), blockedApps = setOf("com.tiktok"))
+        assertEquals(DecisionType.ALLOW, engine.evaluateApp("com.maps", st(p, now)).type)
+        assertEquals(BlockReason.PARENT_APP, engine.evaluateApp("com.tiktok", st(p, now)).reason)
+    }
+
+    @Test fun categoriesAndBrowsersAreBlockedEvenInFreeTime() {
+        val now = at(2026, 12, 2, 12)
+        val p = ParentPolicy(freeUntil = now + 60_000, blockedCategories = setOf("GAMES"), blockBrowsers = true)
+        val s = st(p, now).copy(categoryOf = { if (it == "com.game") AppCategory.GAMES else AppCategory.OTHER }, allBrowsers = setOf("com.chrome"))
+        assertEquals(BlockReason.PARENT_APP, engine.evaluateApp("com.game", s).reason)
+        assertEquals(BlockReason.PARENT_APP, engine.evaluateApp("com.chrome", s).reason)
+        assertEquals(DecisionType.ALLOW, engine.evaluateApp("com.notes", s).type)
+    }
+
+    @Test fun parentSitesAndShorts() {
+        val p = ParentPolicy(blockedSites = listOf("tiktok.com"), blockShorts = true)
+        val s = st(p)
+        assertEquals(DecisionType.BLOCK, engine.evaluateUrl("com.chrome", "https://www.tiktok.com/@x", s).type)
+        assertEquals(DecisionType.ALLOW, engine.evaluateUrl("com.chrome", "https://example.com", s).type)
+        assertEquals(DecisionType.BLOCK, engine.evaluateContent("com.google.android.youtube", ContentRule.YOUTUBE_SHORTS, s).type)
+        assertEquals(DecisionType.ALLOW, engine.evaluateContent("com.instagram.android", ContentRule.INSTAGRAM_REELS, s).type)
     }
 }
