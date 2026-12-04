@@ -110,7 +110,10 @@ class FamilyRepository @Inject constructor(
     /** Joins a family. Replacing an existing parent needs the parent's OK first (backup password / email code). */
     suspend fun join(code: String, childName: String): String? {
         if (child() != null && rules.protectionActive()) return "protected"
-        val r = api.call("joinFamily", "code" to code.filter { it.isDigit() }, "childName" to childName)
+        val digits = code.filter { it.isDigit() }
+        var r = api.call("joinFamily", "code" to digits, "childName" to childName)
+        // Parent phones before 1.2.3 drew "123 456" as "456 123" in Hebrew; accept the code read that way too.
+        if (r.error == "bad_code" && digits.length == 6) r = api.call("joinFamily", "code" to digits.substring(3) + digits.substring(0, 3), "childName" to childName)
         if (!r.ok) return r.error
         val link = ChildLink(r.str("familyId")!!, r.str("deviceId")!!, r.str("deviceKey")!!, r.str("parentName").orEmpty(), childName,
             r.obj("backup")?.get("h")?.jsonPrimitive?.contentOrNull)

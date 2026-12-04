@@ -55,6 +55,7 @@ import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextDirection
 import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.Lifecycle
@@ -328,7 +329,8 @@ private fun ParentHome(vm: FamilyViewModel, p: ParentLink) {
     SectionCard(title = stringResource(R.string.fam_code_title)) {
         val cd = code
         if (cd != null && cd.second > now) {
-            Text(cd.first.chunked(3).joinToString(" "), style = MaterialTheme.typography.displayMedium, fontFamily = FontFamily.Monospace,
+            // Always left-to-right: in Hebrew (RTL) "123 456" was drawn as "456 123", so parents read the code backwards.
+            Text(cd.first.chunked(3).joinToString(" "), style = MaterialTheme.typography.displayMedium.copy(textDirection = TextDirection.Ltr), fontFamily = FontFamily.Monospace,
                 modifier = Modifier.fillMaxWidth(), textAlign = TextAlign.Center)
             val left = (cd.second - now) / 1000
             Text(stringResource(R.string.fam_code_valid, "%d:%02d".format(left / 60, left % 60)), modifier = Modifier.fillMaxWidth(), textAlign = TextAlign.Center,
