@@ -437,6 +437,20 @@ private fun ChildHome(vm: FamilyViewModel, c: ChildLink) {
             Text(stringResource(R.string.fam_child_locked_note), style = MaterialTheme.typography.bodySmall)
         }
     }
+    // Without device admin the child can simply delete Mikud – ask for it right here.
+    val ctx = LocalContext.current
+    var resumeTick by remember { mutableStateOf(0) }
+    LifecycleEventEffect(Lifecycle.Event.ON_RESUME) { resumeTick++ }
+    val adminOn = remember(resumeTick) { com.avi.mikud.enforcement.MikudDeviceAdmin.isActive(ctx) }
+    if (!adminOn) Card(Modifier.fillMaxWidth(), shape = MaterialTheme.shapes.large,
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.errorContainer)) {
+        Column(Modifier.padding(16.dp)) {
+            Text(stringResource(R.string.fam_admin_needed_title), style = MaterialTheme.typography.titleMedium)
+            Text(stringResource(R.string.fam_admin_needed_body), style = MaterialTheme.typography.bodyMedium)
+            Button({ runCatching { ctx.startActivity(com.avi.mikud.enforcement.MikudDeviceAdmin.activateIntent(ctx)) } },
+                Modifier.fillMaxWidth().padding(top = 8.dp)) { Text(stringResource(R.string.admin_activate)) }
+        }
+    }
     if (freeUntil > now) SectionCard {
         Text(stringResource(R.string.fam_free_until, formatTime(freeUntil)), style = MaterialTheme.typography.titleLarge, color = MaterialTheme.colorScheme.primary)
     }

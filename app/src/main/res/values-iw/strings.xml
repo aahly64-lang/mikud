@@ -182,6 +182,8 @@
     <string name="export_csv">ייצוא שימוש (CSV)</string>
     <string name="export_csv_hint">השימוש היומי שלך לפי אפליקציה כקובץ גיליון. לא מוצפן.</string>
     <string name="extra_options">אפשרויות נוספות</string>
+    <string name="fam_admin_needed_body">בלי זה אפשר למחוק את מיקוד מהטלפון הזה. לחץ על הכפתור ואז על \"הפעל\".</string>
+    <string name="fam_admin_needed_title">⚠️ שלב אחרון: הגנה מפני מחיקה</string>
     <string name="fam_approve">✅ אשר</string>
     <string name="fam_approved_body">ההורה אישר זמן חופשי.</string>
     <string name="fam_approved_title">✅ אושר! החסימות כבויות לעכשיו.</string>

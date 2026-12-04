@@ -182,6 +182,8 @@
     <string name="export_csv">Export usage (CSV)</string>
     <string name="export_csv_hint">Your daily usage per app as a spreadsheet file. Not encrypted.</string>
     <string name="extra_options">More options</string>
+    <string name="fam_admin_needed_body">Without it, Mikud can be deleted from this phone. Tap the button and then \"Activate\".</string>
+    <string name="fam_admin_needed_title">⚠️ Last step: protection against deleting</string>
     <string name="fam_approve">✅ Approve</string>
     <string name="fam_approved_body">Your parent approved free time.</string>
     <string name="fam_approved_title">✅ Approved! The blocks are off for now.</string>
