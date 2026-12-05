@@ -87,6 +87,7 @@ import javax.inject.Inject
 class ParentViewModel @Inject constructor(
     val family: FamilyRepository,
     rules: RuleStore,
+    private val alerts: com.avi.mikud.work.ParentAlerts,
 ) : ViewModel() {
     val snapshot = rules.snapshot
     val overview = MutableStateFlow<ParentOverview?>(null)
@@ -107,6 +108,7 @@ class ParentViewModel @Inject constructor(
         offline.value = o == null
         if (o != null) {
             overview.value = o
+            alerts.scheduleFastPoll(o.children.any { it.policy?.zones?.isNotEmpty() == true })
             if (selected.value == null || o.children.none { it.id == selected.value }) selected.value = o.children.firstOrNull()?.id
         }
     }
@@ -304,6 +306,7 @@ private fun ChildSettings(o: ParentOverview, child: ChildInfo, vm: ParentViewMod
     ContentCard(ed)
     SitesCard(ed)
     ProtectCard(ed)
+    ZonesCard(child, p) { f -> vm.save(child, f) }
     LocationCard(child, p, vm)
     AlertsCard(child, p, vm)
     RemoveCard(child, vm)
@@ -339,6 +342,8 @@ private fun StatusCard(child: ChildInfo, p: ParentPolicy, now: Long, asks: Int =
             if (child.policy != null && r != null) Text(stringResource(if (arrived(child)) R.string.pc_arrived else R.string.pc_waiting_arrive),
                 style = MaterialTheme.typography.bodySmall)
             if (asks > 0) Text(stringResource(R.string.pc_asks_badge, asks), style = MaterialTheme.typography.titleSmall)
+            val places = r?.zin.orEmpty().mapNotNull { id -> p.zones.firstOrNull { it.id == id }?.name }
+            if (places.isNotEmpty()) Text(stringResource(R.string.pc_now_at, places.joinToString(", ")), style = MaterialTheme.typography.bodyMedium)
             if (r != null) {
                 Text(stringResource(R.string.pc_screen_today, minutesText(ctx, r.scr)) +
                     (if (r.left >= 0) " · " + stringResource(R.string.pc_left, minutesText(ctx, r.left)) else ""), style = MaterialTheme.typography.bodyLarge)
@@ -360,7 +365,8 @@ private fun StatusCard(child: ChildInfo, p: ParentPolicy, now: Long, asks: Int =
             else if (net && !r.vpn) add(stringResource(R.string.pc_w_vpn_off))
             if (net && r.dnsBypass) add(stringResource(R.string.pc_w_dns))
             if (r.ver.isNotBlank() && olderThan(r.ver, 1, 4)) add(stringResource(R.string.pc_w_old_app))
-            if (p.shareLocation && r.locNeedsOk) add(stringResource(R.string.pc_w_loc))
+            if ((p.shareLocation || p.zones.isNotEmpty()) && r.locNeedsOk) add(stringResource(R.string.pc_w_loc))
+            else if (p.zones.isNotEmpty() && r.bgLocNeedsOk) add(stringResource(R.string.pc_w_bg_loc))
         } else if (seen != null) add(stringResource(R.string.pc_w_old_app))
     }
     if (warnings.isNotEmpty()) Card(Modifier.fillMaxWidth(), colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.errorContainer)) {

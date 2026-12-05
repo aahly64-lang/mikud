@@ -8,6 +8,7 @@ import com.avi.mikud.data.repo.RuleStore
 import com.avi.mikud.work.Notifier
 import dagger.hilt.android.qualifiers.ApplicationContext
 import javax.inject.Inject
+import kotlinx.coroutines.launch
 import javax.inject.Singleton
 
 /**
@@ -23,14 +24,20 @@ class ParentControl @Inject constructor(
     private val notifier: Notifier,
     private val store: com.avi.mikud.data.prefs.StateStore,
     private val reporter: com.avi.mikud.data.family.ChildReporter,
+    private val zones: ZoneWatcher,
 ) {
+    private val scope = kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.SupervisorJob() + kotlinx.coroutines.Dispatchers.IO)
+
     @Volatile private var lastRevokeReported = 0L
 
     init {
         family.onPolicyChanged = {
             BlockAccessibilityService.requestReevaluate(context)
             applyNetFilter()
+            zones.configure(it.zones)
         }
+        // Arrived at / left a place: tell the parent right away.
+        zones.onChange = { scope.launch { runCatching { family.sync() } } }
     }
 
     /** One sync with the server; returns the release-request status like [FamilyRepository.sync]. */
@@ -47,8 +54,10 @@ class ParentControl @Inject constructor(
     }
 
     private fun checkLocation() {
-        val want = rules.snapshot.value.parentPolicy?.shareLocation == true
-        if (want && !reporter.hasLocation()) {
+        val p = rules.snapshot.value.parentPolicy
+        zones.configure(p?.zones.orEmpty())
+        val want = p?.shareLocation == true || p?.zones?.isNotEmpty() == true
+        if (want && (!reporter.hasLocation() || (p?.zones?.isNotEmpty() == true && !zones.hasBackground()))) {
             notifier.post(Notifier.CH_ALERTS, NOTIF_LOC, context.getString(R.string.pc_loc_needed_title),
                 context.getString(R.string.pc_loc_needed_body), action = MainActivity.ACTION_LOCATION)
         } else notifier.cancel(NOTIF_LOC)

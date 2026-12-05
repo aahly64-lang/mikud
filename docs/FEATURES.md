@@ -60,3 +60,8 @@
 - Lock myself: ends only by plugging in the charger or with a code from the trusted person.
 - Kids: info-only child cards; all controls inside the child's screen; changes reach the phone in ~15 s with "✓ arrived".
 - New controls: time per app type, a different limit on Friday/Saturday/holidays, no internet, block changing the clock, alert when the day's time is up, last location.
+
+## 1.5.0 – places
+- Parent marks places for a child (address, "where I am", or "where the child is"; 100 m–1 km) and gets a notification on arrive / leave.
+- Child phone: far from every place → Wi-Fi/cell location every ~3 min; within 2 km of a place's edge → GPS every ~30 s. Hysteresis at the edge. Platform LocationManager only.
+- Events travel in the child's status (no server change); the parent phone checks every few minutes while places exist (inexact alarm), so alerts can lag a few minutes.

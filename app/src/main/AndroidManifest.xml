@@ -141,6 +141,8 @@
         </service>
 
         <receiver android:name=".data.system.LocationReceiver" android:exported="false" />
+        <receiver android:name=".enforcement.ZoneReceiver" android:exported="false" />
+        <receiver android:name=".work.ParentPollReceiver" android:exported="false" />
         <receiver
             android:name=".enforcement.MikudDeviceAdmin"
             android:exported="true"

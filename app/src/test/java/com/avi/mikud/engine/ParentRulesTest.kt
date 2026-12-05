@@ -203,4 +203,16 @@ class ParentRulesTest {
         assertEquals(DecisionType.BLOCK, engine.evaluateUrl("com.chrome", "https://reddit.com/r/x", me(ParentPolicy(blockedSites = listOf("reddit.com")))).type)
         assertEquals(DecisionType.ALLOW, engine.evaluateApp("com.game", me(ParentPolicy())).type)
     }
+
+    @Test fun placesArriveAndLeaveWithoutFlickering() {
+        val z = com.avi.mikud.domain.model.Zone("z", "School", 32.0, 34.8, 200)
+        val zm = com.avi.mikud.domain.engine.ZoneMath
+        assertEquals(false, zm.inside(z, 32.05, 34.8, 20f, null))          // ~5.5 km away
+        assertEquals(true, zm.inside(z, 32.0005, 34.8, 20f, false))         // ~55 m from the middle
+        assertEquals(true, zm.inside(z, 32.0019, 34.8, 20f, true))          // ~210 m: on the edge, stays inside
+        assertEquals(false, zm.inside(z, 32.003, 34.8, 20f, true))          // ~330 m: left
+        assertNull(zm.inside(z, 32.0005, 34.8, 900f, false))                // too inaccurate to tell
+        assertTrue(zm.near(listOf(z), 32.015, 34.8))                        // ~1.5 km from the edge: watch closely
+        assertTrue(!zm.near(listOf(z), 32.05, 34.8))
+    }
 }

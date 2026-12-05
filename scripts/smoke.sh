@@ -150,6 +150,21 @@ if [ -n "$TARGET" ]; then
 fi
 echo "SELF LOCK TEST: $SELF"
 
+# 9d. Places: far away, then inside, then out again -> "arrived" and "left".
+adb shell pm grant $PKG android.permission.ACCESS_FINE_LOCATION >/dev/null 2>&1
+adb shell pm grant $PKG android.permission.ACCESS_COARSE_LOCATION >/dev/null 2>&1
+adb shell pm grant $PKG android.permission.ACCESS_BACKGROUND_LOCATION >/dev/null 2>&1
+R="adb shell am broadcast -n $PKG/com.avi.mikud.debug.DebugControlReceiver"
+$R --es zone on >/dev/null 2>&1; sleep 2
+$R --es zone fix --es lat 32.05 --es lon 34.8 >/dev/null 2>&1; sleep 2
+$R --es zone fix --es lat 32.0003 --es lon 34.8002 >/dev/null 2>&1; sleep 2
+$R --es zone fix --es lat 32.01 --es lon 34.8 >/dev/null 2>&1; sleep 2
+adb logcat -d -s MikudZones | tail -5
+ZONES=failed
+if adb logcat -d -s MikudZones | grep -q "inside=true" && adb logcat -d -s MikudZones | grep -q "inside=false" && adb logcat -d -s MikudZones | grep -q "near (GPS)"; then ZONES=passed; fi
+$R --es zone off >/dev/null 2>&1
+echo "PLACES TEST: $ZONES"
+
 # 10. Parent "lock now" on a supervised phone: any app is blocked with the parent's reason.
 PLOCK=skipped
 if [ -n "$TARGET" ]; then
@@ -183,6 +198,7 @@ if [ "$GUARD" = failed ]; then echo "GUARD TEST FAILED"; exit 1; fi
 if [ "$PTAB" = failed ]; then echo "PARENT TAB FAILED"; exit 1; fi
 if [ "$PLOCK" = failed ]; then echo "PARENT LOCK TEST FAILED"; exit 1; fi
 if [ "$METAB" = failed ]; then echo "ME TAB FAILED"; exit 1; fi
+if [ "$ZONES" = failed ]; then echo "PLACES TEST FAILED"; exit 1; fi
 if [ "${SELF:-skipped}" = failed ]; then echo "SELF LOCK TEST FAILED"; exit 1; fi
 if [ "${RECENTS:-skipped}" = failed ]; then echo "RECENTS TEST FAILED"; exit 1; fi
 echo "no crashes"

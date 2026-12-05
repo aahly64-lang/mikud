@@ -21,8 +21,22 @@ class DebugControlReceiver : BroadcastReceiver() {
     @Inject lateinit var control: ControlRepository
     @Inject lateinit var family: com.avi.mikud.data.family.FamilyApi
     @Inject lateinit var store: com.avi.mikud.data.prefs.StateStore
+    @Inject lateinit var zones: com.avi.mikud.enforcement.ZoneWatcher
 
     override fun onReceive(context: Context, intent: Intent) {
+        if (intent.hasExtra("zone")) {
+            // A place at 32.0,34.8 (200 m), then location fixes: "zone"=on|fix with lat/lon extras.
+            when (intent.getStringExtra("zone")) {
+                "on" -> zones.configure(listOf(com.avi.mikud.domain.model.Zone("zt", "TestPlace", 32.0, 34.8, 200)))
+                "off" -> zones.configure(emptyList())
+                "fix" -> zones.onLocation(android.location.Location("test").apply {
+                    latitude = intent.getStringExtra("lat")!!.toDouble(); longitude = intent.getStringExtra("lon")!!.toDouble()
+                    accuracy = 20f; time = System.currentTimeMillis()
+                })
+            }
+            Log.i("MikudSmoke", "zone: ${intent.getStringExtra("zone")}")
+            return
+        }
         if (intent.hasExtra("selfLock")) {
             // "אני" → lock myself until I charge (or clears it again).
             val on = intent.getBooleanExtra("selfLock", false)

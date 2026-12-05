@@ -55,6 +55,11 @@ data class ChildReport(
     val locAt: Long = 0,
     /** The parent asked for the location but this phone hasn't allowed it. */
     val locNeedsOk: Boolean = false,
+    /** Places the phone is in now (zone ids) and the last arrivals / departures. */
+    val zin: List<String> = emptyList(),
+    val zev: List<com.avi.mikud.enforcement.ZoneEvent> = emptyList(),
+    /** Places are set but location isn't allowed "all the time". */
+    val bgLocNeedsOk: Boolean = false,
 )
 
 @Singleton
@@ -65,6 +70,7 @@ class ChildReporter @Inject constructor(
     private val apps: AppsRepository,
     private val perms: PermissionChecker,
     private val events: EventDao,
+    private val zones: com.avi.mikud.enforcement.ZoneWatcher,
 ) {
     suspend fun report(): ChildReport {
         val snap = rules.snapshot.value
@@ -102,7 +108,10 @@ class ChildReporter @Inject constructor(
             lon = loc?.longitude ?: 0.0,
             acc = loc?.accuracy?.toInt() ?: 0,
             locAt = loc?.time ?: 0,
-            locNeedsOk = snap.parentPolicy?.shareLocation == true && !locOk,
+            locNeedsOk = (snap.parentPolicy?.shareLocation == true || snap.parentPolicy?.zones?.isNotEmpty() == true) && !locOk,
+            zin = if (snap.parentPolicy?.zones.isNullOrEmpty()) emptyList() else zones.insideNow(),
+            zev = if (snap.parentPolicy?.zones.isNullOrEmpty()) emptyList() else zones.events(),
+            bgLocNeedsOk = snap.parentPolicy?.zones?.isNotEmpty() == true && locOk && !zones.hasBackground(),
         )
     }
 
