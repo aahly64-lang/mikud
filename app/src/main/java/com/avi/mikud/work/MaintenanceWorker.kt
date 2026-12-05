@@ -105,6 +105,16 @@ class MaintenanceWorker @AssistedInject constructor(
                 notifier.post(Notifier.CH_ALERTS, 42, ctx.getString(R.string.pc_n_event, c.name), com.avi.mikud.ui.screens.eventText(ctx, e.type),
                     action = com.avi.mikud.MainActivity.ACTION_PARENT)
             }
+            // Today's time is used up – once a day.
+            val rep = c.report
+            if (c.policy?.alertTimeUp != false && rep != null && rep.st == "limit") {
+                val day = java.time.LocalDate.now().toString()
+                val k = "pa_lim_${c.id}"
+                if (store.getString(k) != day) {
+                    notifier.post(Notifier.CH_ALERTS, 44, ctx.getString(R.string.pc_n_time_up, c.name), null, action = com.avi.mikud.MainActivity.ACTION_PARENT)
+                    store.putString(k, day)
+                }
+            }
             // Silent for 12 hours (phone off, no internet, or Mikud removed) – once per silence.
             val seen = c.seen ?: continue
             val key = "pa_off_${c.id}"

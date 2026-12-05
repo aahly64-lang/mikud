@@ -23,6 +23,17 @@ class DebugControlReceiver : BroadcastReceiver() {
     @Inject lateinit var store: com.avi.mikud.data.prefs.StateStore
 
     override fun onReceive(context: Context, intent: Intent) {
+        if (intent.hasExtra("selfLock")) {
+            // "אני" → lock myself until I charge (or clears it again).
+            val on = intent.getBooleanExtra("selfLock", false)
+            val pending = goAsync()
+            CoroutineScope(Dispatchers.IO).launch {
+                store.setSelfPolicy(store.selfPolicyNow().copy(lockUntil = if (on) com.avi.mikud.domain.model.ParentPolicy.FOREVER else 0))
+                Log.i("MikudSmoke", "self lock: $on")
+                pending.finish()
+            }
+            return
+        }
         if (intent.hasExtra("parentLock")) {
             // Acts like a supervised child's phone whose parent pressed "lock now" (or clears it again).
             val on = intent.getBooleanExtra("parentLock", false)

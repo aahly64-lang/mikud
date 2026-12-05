@@ -21,6 +21,8 @@ class ParentControl @Inject constructor(
     private val family: FamilyRepository,
     private val rules: RuleStore,
     private val notifier: Notifier,
+    private val store: com.avi.mikud.data.prefs.StateStore,
+    private val reporter: com.avi.mikud.data.family.ChildReporter,
 ) {
     @Volatile private var lastRevokeReported = 0L
 
@@ -35,17 +37,33 @@ class ParentControl @Inject constructor(
     suspend fun sync(): String? {
         if (!rules.childMode()) return null
         checkNetFilter()
-        return runCatching { family.sync() }.getOrNull()
+        checkLocation()
+        val before = store.parentPolicyNow()?.version
+        val r = runCatching { family.sync() }.getOrNull()
+        // New rules arrived: tell the parent right away that they are in use ("✓ arrived").
+        val after = store.parentPolicyNow()?.version
+        if (after != null && after != before) runCatching { family.sync() }
+        return r
+    }
+
+    private fun checkLocation() {
+        val want = rules.snapshot.value.parentPolicy?.shareLocation == true
+        if (want && !reporter.hasLocation()) {
+            notifier.post(Notifier.CH_ALERTS, NOTIF_LOC, context.getString(R.string.pc_loc_needed_title),
+                context.getString(R.string.pc_loc_needed_body), action = MainActivity.ACTION_LOCATION)
+        } else notifier.cancel(NOTIF_LOC)
     }
 
     fun applyNetFilter() {
         val snap = rules.snapshot.value
-        val want = snap.supervised && snap.parentPolicy?.netFilter == true
+        DnsFilterService.blockAll = snap.internetOff
+        val want = snap.netFilterWanted
         if (!want) { DnsFilterService.stop(context); notifier.cancel(NOTIF_VPN); return }
         if (DnsFilterService.running) { notifier.cancel(NOTIF_VPN); return }
         if (!DnsFilterService.start(context)) {
-            notifier.post(Notifier.CH_ALERTS, NOTIF_VPN, context.getString(R.string.pc_vpn_needed_title),
-                context.getString(R.string.pc_vpn_needed_body), action = MainActivity.ACTION_NET_FILTER)
+            val child = snap.supervised && snap.parentPolicy!!.let { it.netFilter || it.internetOff }
+            notifier.post(Notifier.CH_ALERTS, NOTIF_VPN, context.getString(if (child) R.string.pc_vpn_needed_title else R.string.me_vpn_needed_title),
+                context.getString(if (child) R.string.pc_vpn_needed_body else R.string.me_vpn_needed_body), action = MainActivity.ACTION_NET_FILTER)
         }
     }
 
@@ -53,7 +71,7 @@ class ParentControl @Inject constructor(
         val r = DnsFilterService.revokedAt
         if (r > lastRevokeReported) {
             lastRevokeReported = r
-            if (rules.snapshot.value.parentPolicy?.netFilter == true) family.reportEvent("vpn_off")
+            if (rules.snapshot.value.parentPolicy?.let { it.netFilter || it.internetOff } == true) family.reportEvent("vpn_off")
         }
         applyNetFilter()
     }
@@ -64,7 +82,7 @@ class ParentControl @Inject constructor(
         if (rules.childMode()) runCatching { family.sync() }
     }
 
-    companion object { const val NOTIF_VPN = 31 }
+    companion object { const val NOTIF_VPN = 31; const val NOTIF_LOC = 32 }
 }
 
 @dagger.hilt.EntryPoint

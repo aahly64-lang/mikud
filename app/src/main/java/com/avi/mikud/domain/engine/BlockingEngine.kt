@@ -56,6 +56,8 @@ data class EngineState(
     val warnBeforeMs: Long = 2 * 60_000L,
     /** Supervised child: the parent's rules (null = not supervised). */
     val parent: ParentState? = null,
+    /** The user's own rules ("אני" tab), same shape as the parent's. */
+    val self: ParentState? = null,
 )
 
 data class AdultFilter(
@@ -106,6 +108,16 @@ class BlockingEngine {
     companion object {
         val PARENT_REASONS = setOf(BlockReason.PARENT_LOCK, BlockReason.PARENT_SCHEDULE, BlockReason.PARENT_LIMIT,
             BlockReason.PARENT_APP, BlockReason.PARENT_NEW_APP, BlockReason.SHABBAT)
+        val SELF_REASONS = setOf(BlockReason.SELF_LOCK, BlockReason.SELF_SCHEDULE, BlockReason.SELF_LIMIT, BlockReason.SELF_APP)
+
+        /** The user's own rule, labelled as such (Shabbat stays Shabbat). */
+        fun selfReason(r: BlockReason) = when (r) {
+            BlockReason.PARENT_LOCK -> BlockReason.SELF_LOCK
+            BlockReason.PARENT_SCHEDULE -> BlockReason.SELF_SCHEDULE
+            BlockReason.PARENT_LIMIT -> BlockReason.SELF_LIMIT
+            BlockReason.PARENT_APP, BlockReason.PARENT_NEW_APP -> BlockReason.SELF_APP
+            else -> r
+        }
 
         /** Apps that are also used as websites. */
         val APP_SITES = mapOf(
@@ -159,11 +171,15 @@ class BlockingEngine {
         }
 
         ParentRules.match(pkg, essential, st)?.let { matches += it }
-        if (matches.isEmpty() && !essential && st.parent != null) {
-            val left = ParentRules.remainingMs(st)
-            val w = warn
-            if (left != null && left in 1..st.warnBeforeMs && (w == null || left < (w.remainingMs ?: Long.MAX_VALUE)))
-                warn = Decision(DecisionType.WARN, BlockReason.PARENT_LIMIT, remainingMs = left)
+        ParentRules.match(pkg, essential, st, st.self)?.let { matches += it.copy(reason = selfReason(it.reason)) }
+        if (matches.isEmpty() && !essential) {
+            for ((ps, reason) in listOf(st.parent to BlockReason.PARENT_LIMIT, st.self to BlockReason.SELF_LIMIT)) {
+                ps ?: continue
+                val left = ParentRules.remainingMs(st, ps)
+                val w = warn
+                if (left != null && left in 1..st.warnBeforeMs && (w == null || left < (w.remainingMs ?: Long.MAX_VALUE)))
+                    warn = Decision(DecisionType.WARN, reason, remainingMs = left)
+            }
         }
 
         if (matches.isEmpty()) return warn ?: Decision.ALLOW
@@ -199,6 +215,9 @@ class BlockingEngine {
         st.adultFilter?.hit(url)?.let { matches += Match(BlockReason.ADULT_CONTENT, null, null, null, it) }
         st.parent?.policy?.blockedSites?.takeIf { it.isNotEmpty() }?.let { sites ->
             WebRules.firstMatch(sites, url)?.let { matches += Match(BlockReason.PARENT_APP, null, null, null, it) }
+        }
+        st.self?.policy?.blockedSites?.takeIf { it.isNotEmpty() }?.let { sites ->
+            WebRules.firstMatch(sites, url)?.let { matches += Match(BlockReason.SELF_APP, null, null, null, it) }
         }
         // A blocked app stays blocked when opened as a website (youtube.com in the browser instead of the YouTube app).
         APP_SITES.forEach { (pkg, sites) ->
@@ -237,7 +256,7 @@ class BlockingEngine {
         val matches = st.profiles.filter { it.enabled && it.pausedUntil <= st.now && rule in it.contentRules }
             .mapNotNull { p -> profileStatus(p, null, st).match?.copy(reason = BlockReason.CONTENT_RULE, detail = rule.name) }
             .toMutableList()
-        st.parent?.policy?.let { p ->
+        listOfNotNull(st.parent?.policy, st.self?.policy).forEach { p ->
             if ((rule == ContentRule.YOUTUBE_SHORTS && p.blockShorts) || (rule == ContentRule.INSTAGRAM_REELS && p.blockReels))
                 matches += Match(BlockReason.CONTENT_RULE, null, null, null, rule.name)
         }
@@ -413,6 +432,7 @@ class BlockingEngine {
         val strict = strictActive(st.strict, st.now)
         val next = when {
             primary.reason in PARENT_REASONS -> NextAction.ASK_PARENT
+            primary.reason in SELF_REASONS -> NextAction.NONE
             strict -> NextAction.REQUEST_UNLOCK
             primary.reason == BlockReason.USAGE_LIMIT || primary.reason == BlockReason.OPEN_LIMIT -> NextAction.WAIT
             primary.reason == BlockReason.ADULT_CONTENT || primary.reason == BlockReason.PURCHASE -> NextAction.NONE

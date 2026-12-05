@@ -51,6 +51,18 @@ data class ParentPolicy(
     val purchaseProtection: Boolean = false,
     /** Always allowed, even when locked or out of time (unless also in [blockedApps]). */
     val allowedApps: Set<String> = emptySet(),
+    /** Daily limit per app type (AppCategory name → minutes), all apps of that type together. */
+    val categoryLimits: Map<String, Int> = emptyMap(),
+    /** Daily limit on Friday, Saturday and Yom Tov (0 = same as [dailyLimitMin]). */
+    val freeDayLimitMin: Int = 0,
+    /** No internet at all (needs the network filter permission once). */
+    val internetOff: Boolean = false,
+    /** Close the phone's date & time settings (changing the clock to get more time). */
+    val blockClockChange: Boolean = false,
+    /** Tell the parent when today's time is used up. */
+    val alertTimeUp: Boolean = true,
+    /** The child's phone sends its last location. */
+    val shareLocation: Boolean = false,
 ) {
     companion object { const val FOREVER = Long.MAX_VALUE / 2 }
 }

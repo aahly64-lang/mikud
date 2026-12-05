@@ -70,6 +70,10 @@ fun reasonText(r: BlockReason, profile: String?): String = when (r) {
     BlockReason.PARENT_APP -> stringResource(R.string.reason_parent_app)
     BlockReason.PARENT_NEW_APP -> stringResource(R.string.reason_parent_new_app)
     BlockReason.SHABBAT -> stringResource(R.string.reason_shabbat)
+    BlockReason.SELF_LOCK -> stringResource(R.string.reason_self_lock)
+    BlockReason.SELF_SCHEDULE -> if (profile != null) stringResource(R.string.reason_self_window_named, profile) else stringResource(R.string.reason_self_window)
+    BlockReason.SELF_LIMIT -> stringResource(R.string.reason_self_limit)
+    BlockReason.SELF_APP -> stringResource(R.string.reason_self_app)
     BlockReason.NONE -> ""
 }
 

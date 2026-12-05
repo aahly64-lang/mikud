@@ -136,7 +136,19 @@ class BlockAccessibilityService : AccessibilityService() {
             when (i?.action) {
                 Intent.ACTION_SCREEN_OFF -> { screenOn = false; main.removeCallbacks(tick) }
                 Intent.ACTION_SCREEN_ON, Intent.ACTION_USER_PRESENT -> {
-                    if (!screenOn) { screenOn = true; main.removeCallbacks(tick); main.postDelayed(tick, 1000) }
+                    if (!screenOn) {
+                        screenOn = true; main.removeCallbacks(tick); main.postDelayed(tick, 1000)
+                        // A lock the parent pressed while the screen was off applies as soon as the phone is used.
+                        if (rules.childMode()) scope.launch { parentControl.sync() }
+                    }
+                }
+                Intent.ACTION_POWER_CONNECTED -> scope.launch {
+                    // "Lock myself" ends when the phone is put on the charger.
+                    val p = store.selfPolicyNow()
+                    if (System.currentTimeMillis() < p.lockUntil) {
+                        store.setSelfPolicy(p.copy(lockUntil = 0))
+                        main.post { Toast.makeText(this@BlockAccessibilityService, getString(R.string.me_lock_ended_charger), Toast.LENGTH_LONG).show() }
+                    }
                 }
                 ACTION_REEVALUATE -> foreground?.let { pkg -> worker.post { usage.invalidate(); evaluateApp(pkg, fromTick = true) } }
             }
@@ -151,7 +163,7 @@ class BlockAccessibilityService : AccessibilityService() {
         scope.launch { apps.refresh(); store.heartbeat(System.currentTimeMillis()) }
         val f = IntentFilter().apply {
             addAction(Intent.ACTION_SCREEN_OFF); addAction(Intent.ACTION_SCREEN_ON); addAction(Intent.ACTION_USER_PRESENT)
-            addAction(ACTION_REEVALUATE)
+            addAction(ACTION_REEVALUATE); addAction(Intent.ACTION_POWER_CONNECTED)
         }
         ContextCompat.registerReceiver(this, screenReceiver, f, ContextCompat.RECEIVER_NOT_EXPORTED)
         // PACKAGE_ADDED can't be received by a manifest receiver since Android 8, so listen here.
@@ -168,7 +180,7 @@ class BlockAccessibilityService : AccessibilityService() {
                 if (rules.childMode()) {
                     val open = family.hasOpenRequest()
                     val now = SystemClock.elapsedRealtime()
-                    if (open || (screenOn && now - last >= 60_000) || now - last >= 15 * 60_000) {
+                    if (open || (screenOn && now - last >= 14_000) || now - last >= 15 * 60_000) {
                         last = now
                         when (parentControl.sync()) {
                             "approved" -> notifier.post(com.avi.mikud.work.Notifier.CH_ALERTS, 21, getString(R.string.fam_approved_title), getString(R.string.fam_approved_body))
@@ -180,6 +192,13 @@ class BlockAccessibilityService : AccessibilityService() {
             }
         }
         notifier.cancelServiceWarning()
+        // The user's own rules changed ("אני" tab): check the app on screen and the network filter at once.
+        scope.launch {
+            store.selfPolicy.collect {
+                requestReevaluate(this@BlockAccessibilityService)
+                runCatching { parentControl.applyNetFilter() }
+            }
+        }
     }
 
     override fun onAccessibilityEvent(event: AccessibilityEvent?) {
@@ -281,6 +300,7 @@ class BlockAccessibilityService : AccessibilityService() {
      * (force stop, uninstall, clear data), its accessibility switch, device admin – and uninstall dialogs.
      */
     private fun guardEscape(pkg: String) {
+        guardClock(pkg)
         if (!rules.protectionActive()) return
         // The active window's root can lag behind on Android 14; also look at every app window of this package.
         val roots = buildList {
@@ -330,6 +350,39 @@ class BlockAccessibilityService : AccessibilityService() {
             events.insert(BlockEventEntity(ts = System.currentTimeMillis(), pkg = pkg, kind = "GUARD", reason = "PROTECTION", profileId = null))
             if (rules.childMode()) parentControl.report(if (installer) "uninstall_try" else "settings_try")
         }
+    }
+
+    private var lastClockGuard = 0L
+
+    /** "Don't let the clock be changed": leave the phone's Date & time page. */
+    private fun guardClock(pkg: String) {
+        if (EscapeGuard.isInstaller(pkg) || !rules.snapshot.value.blockClockChange) return
+        val roots = buildList {
+            runCatching { rootInActiveWindow }.getOrNull()?.let { add(it) }
+            runCatching { windows }.getOrNull().orEmpty().forEach { w ->
+                if (w.type == AccessibilityWindowInfo.TYPE_APPLICATION) runCatching { w.root }.getOrNull()?.let { add(it) }
+            }
+        }.filter { it.packageName?.toString() == pkg }
+        if (roots.isEmpty()) return
+        val texts = ArrayList<Pair<String, Int>>()
+        val stack = ArrayDeque<AccessibilityNodeInfo>()
+        roots.forEach { stack.add(it) }
+        var visited = 0
+        while (stack.isNotEmpty() && visited < 800) {
+            val n = stack.removeLast(); visited++
+            val t = n.text?.toString().orEmpty()
+            if (t.isNotBlank()) { val r = android.graphics.Rect(); n.getBoundsInScreen(r); texts += t to r.top }
+            for (i in 0 until n.childCount) runCatching { n.getChild(i) }.getOrNull()?.let { stack.add(it) }
+        }
+        if (!EscapeGuard.isClockPage(texts, resources.displayMetrics.heightPixels)) return
+        val now = SystemClock.elapsedRealtime()
+        val first = now - lastClockGuard > 3000
+        lastClockGuard = now
+        main.post {
+            performGlobalAction(GLOBAL_ACTION_HOME)
+            if (first) Toast.makeText(this, getString(R.string.clock_guard_toast), Toast.LENGTH_LONG).show()
+        }
+        if (first && rules.childMode()) scope.launch { parentControl.report("settings_try") }
     }
 
     private fun checkPurchase(pkg: String) {

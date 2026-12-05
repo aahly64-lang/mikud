@@ -41,7 +41,16 @@ data class RulesSnapshot(
     val context: com.avi.mikud.domain.model.DeviceContext = com.avi.mikud.domain.model.DeviceContext(),
     /** Child phone: the parent's rules. */
     val parentPolicy: com.avi.mikud.domain.model.ParentPolicy? = null,
+    /** The user's own rules ("אני" tab). */
+    val selfPolicy: com.avi.mikud.domain.model.ParentPolicy = com.avi.mikud.data.prefs.SELF_DEFAULT,
 ) {
+    /** The user locked themselves ("אני" → lock now). */
+    fun selfLocked(now: Long) = now < selfPolicy.lockUntil
+    /** Network filter / no internet wanted by the parent (child phone) or by the user. */
+    val netFilterWanted get() = (supervised && (parentPolicy!!.netFilter || parentPolicy.internetOff)) || selfPolicy.netFilter || selfPolicy.internetOff
+    val internetOff get() = (supervised && parentPolicy!!.internetOff) || selfPolicy.internetOff
+    val blockClockChange get() = (supervised && parentPolicy!!.blockClockChange) || selfPolicy.blockClockChange
+
     val supervised get() = settings.familyRole == "child" && parentPolicy != null
     /** The adult filter is on – by the user, or by the parent on a supervised phone. */
     val adultOn get() = settings.adultFilter || (supervised && parentPolicy?.adultFilter == true)
@@ -70,6 +79,7 @@ class RuleStore @Inject constructor(
     ) { p, q, s, pr, st -> RulesSnapshot(p, q, s, pr, st, true) }
         .combine(tracker.state) { snap, c -> snap.copy(context = c) }
         .combine(store.parentPolicy) { snap, pp -> snap.copy(parentPolicy = pp) }
+        .combine(store.selfPolicy) { snap, sp -> snap.copy(selfPolicy = sp) }
         .stateIn(scope, SharingStarted.Eagerly, RulesSnapshot())
 
     init {
@@ -121,7 +131,8 @@ class RuleStore @Inject constructor(
             enforcementAvailable = if (withPermissions) perms.accessibility() else true,
             adultFilter = adultFilter(snap.settings, snap.adultOn),
             parent = parentState(now, snap, cal),
-            purchaseProtection = snap.settings.purchaseProtection || (snap.supervised && snap.parentPolicy?.purchaseProtection == true),
+            purchaseProtection = snap.settings.purchaseProtection || (snap.supervised && snap.parentPolicy?.purchaseProtection == true) || snap.selfPolicy.purchaseProtection,
+            self = selfState(now, snap, cal),
             supportedBrowsers = BrowserSupport.URL_BAR_IDS.keys,
             allBrowsers = apps.browsers,
         ).withFamilyRelease(maxOf(snap.settings.familyReleaseUntil, if (snap.supervised) snap.parentPolicy!!.freeUntil else 0L))
@@ -129,19 +140,35 @@ class RuleStore @Inject constructor(
 
     @Volatile private var shabbatCache: Pair<Long, Long?> = 0L to null
 
+    private fun shabbatUntil(now: Long, cal: CalendarSpec): Long? {
+        val c = shabbatCache
+        if (now / 60_000 == c.first) return c.second
+        val v = runCatching { com.avi.mikud.domain.engine.Shabbat.lockedUntil(now, cal.zone, com.avi.mikud.data.system.JewishHolidays::isYomTov) }.getOrNull()
+        shabbatCache = now / 60_000 to v
+        return v
+    }
+
+    /** Friday, Saturday or Yom Tov (for the free-day limit). */
+    private fun freeDay(now: Long, cal: CalendarSpec): Boolean {
+        val d = com.avi.mikud.domain.engine.Periods.logicalDate(now, cal)
+        if (d.dayOfWeek == DayOfWeek.FRIDAY || d.dayOfWeek == DayOfWeek.SATURDAY) return true
+        return runCatching { com.avi.mikud.data.system.JewishHolidays.isYomTov(d) }.getOrDefault(false)
+    }
+
     private fun parentState(now: Long, snap: RulesSnapshot, cal: CalendarSpec): com.avi.mikud.domain.engine.ParentState? {
         if (!snap.supervised) return null
         val p = snap.parentPolicy!!
-        val shabbat = if (!p.shabbat) null else {
-            val c = shabbatCache
-            if (now / 60_000 == c.first) c.second else {
-                val v = runCatching { com.avi.mikud.domain.engine.Shabbat.lockedUntil(now, cal.zone, com.avi.mikud.data.system.JewishHolidays::isYomTov) }.getOrNull()
-                shabbatCache = now / 60_000 to v; v
-            }
-        }
+        val shabbat = if (!p.shabbat) null else shabbatUntil(now, cal)
         val unapproved = if (p.newAppsSince <= 0) emptySet() else apps.installedAfter(p.newAppsSince) - p.approvedApps
         return com.avi.mikud.domain.engine.ParentState(p, snap.settings.familyReleaseUntil, shabbat, unapproved,
-            com.avi.mikud.domain.engine.Periods.logicalDate(now, cal).toString())
+            com.avi.mikud.domain.engine.Periods.logicalDate(now, cal).toString(), freeDay = p.freeDayLimitMin > 0 && freeDay(now, cal))
+    }
+
+    private fun selfState(now: Long, snap: RulesSnapshot, cal: CalendarSpec): com.avi.mikud.domain.engine.ParentState? {
+        val p = snap.selfPolicy
+        val shabbat = if (!p.shabbat) null else shabbatUntil(now, cal)
+        return com.avi.mikud.domain.engine.ParentState(p, 0, shabbat, emptySet(),
+            com.avi.mikud.domain.engine.Periods.logicalDate(now, cal).toString(), freeDay = p.freeDayLimitMin > 0 && freeDay(now, cal))
     }
 
     /** This phone is supervised by a parent (parent mode, child side). */
@@ -153,6 +180,7 @@ class RuleStore @Inject constructor(
         if (!snap.loaded || now < snap.settings.protectionUnlockedUntil) return false
         // A supervised child's phone is always protected; only the parent (backup password / email code) opens it.
         if (snap.settings.familyRole == "child") return true
+        if (snap.selfLocked(now)) return true
         if (!snap.settings.blockProtection) return false
         return anythingBlocking(engineState(now, snap))
     }

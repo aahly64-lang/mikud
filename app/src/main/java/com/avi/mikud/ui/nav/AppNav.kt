@@ -7,6 +7,7 @@ import androidx.compose.material.icons.filled.FamilyRestroom
 import androidx.compose.material.icons.filled.Home
 import androidx.compose.material.icons.filled.Layers
 import androidx.compose.material.icons.filled.MoreHoriz
+import androidx.compose.material.icons.filled.Person
 import androidx.compose.material3.Icon
 import androidx.compose.material3.NavigationBar
 import androidx.compose.material3.NavigationBarItem
@@ -70,10 +71,8 @@ private data class Tab(val route: String, val label: Int, val icon: ImageVector)
 fun AppNav(onboardingDone: Boolean, startAction: String?, onActionHandled: () -> Unit) {
     val nav = rememberNavController()
     val tabs = listOf(
-        Tab(Routes.HOME, R.string.tab_home, Icons.Default.Home),
-        Tab(Routes.PROFILES, R.string.tab_profiles, Icons.Default.Layers),
-        Tab(Routes.STATS, R.string.tab_stats, Icons.Default.BarChart),
-        Tab(Routes.PARENT, R.string.tab_parent, Icons.Default.FamilyRestroom),
+        Tab(Routes.HOME, R.string.tab_me, Icons.Default.Person),
+        Tab(Routes.PARENT, R.string.tab_kids, Icons.Default.FamilyRestroom),
         Tab(Routes.MORE, R.string.tab_more, Icons.Default.MoreHoriz),
     )
     val backStack by nav.currentBackStackEntryAsState()
@@ -87,6 +86,7 @@ fun AppNav(onboardingDone: Boolean, startAction: String?, onActionHandled: () ->
             MainActivity.ACTION_QUICK_BLOCK -> { nav.navigate(Routes.QUICK); onActionHandled() }
             MainActivity.ACTION_FOCUS -> { nav.navigate(Routes.FOCUS); onActionHandled() }
             MainActivity.ACTION_TRUST -> { nav.navigate(Routes.TRUST); onActionHandled() }
+            MainActivity.ACTION_ME -> { nav.navigate(Routes.HOME) { launchSingleTop = true }; onActionHandled() }
             MainActivity.ACTION_PARENT -> { nav.navigate(Routes.PARENT) { launchSingleTop = true }; onActionHandled() }
         }
     }
@@ -112,7 +112,7 @@ fun AppNav(onboardingDone: Boolean, startAction: String?, onActionHandled: () ->
     ) { pad ->
         NavHost(nav, startDestination = if (onboardingDone) Routes.HOME else Routes.ONBOARDING, modifier = Modifier.padding(bottom = pad.calculateBottomPadding())) {
             composable(Routes.ONBOARDING) { OnboardingScreen(onFinish = { nav.navigate(Routes.HOME) { popUpTo(Routes.ONBOARDING) { inclusive = true } } }) }
-            composable(Routes.HOME) { HomeScreen(go) }
+            composable(Routes.HOME) { com.avi.mikud.ui.screens.MeScreen(go) }
             composable(Routes.PROFILES) { ProfilesScreen(go) }
             composable(Routes.STATS) { StatsScreen() }
             composable(Routes.PARENT) { com.avi.mikud.ui.screens.ParentScreen(go) }

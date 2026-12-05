@@ -28,6 +28,18 @@ class MainActivity : ComponentActivity() {
         else lifecycleScope.launch { parentControl.report("vpn_refused") }
     }
 
+    /** The parent asked for this phone's location: allow it (and "all the time", so it works in the background). */
+    private val locationAsk = registerForActivityResult(androidx.activity.result.contract.ActivityResultContracts.RequestMultiplePermissions()) { r ->
+        if (r.values.any { it } && android.os.Build.VERSION.SDK_INT >= 29 &&
+            androidx.core.content.ContextCompat.checkSelfPermission(this, android.Manifest.permission.ACCESS_BACKGROUND_LOCATION) != android.content.pm.PackageManager.PERMISSION_GRANTED)
+            runCatching { backgroundAsk.launch(android.Manifest.permission.ACCESS_BACKGROUND_LOCATION) }
+    }
+    private val backgroundAsk = registerForActivityResult(androidx.activity.result.contract.ActivityResultContracts.RequestPermission()) { }
+
+    private fun handleLocation() = runCatching {
+        locationAsk.launch(arrayOf(android.Manifest.permission.ACCESS_FINE_LOCATION, android.Manifest.permission.ACCESS_COARSE_LOCATION))
+    }
+
     private fun handleNetFilter() {
         val i = com.avi.mikud.enforcement.DnsFilterService.consentIntent(this)
         if (i != null) runCatching { vpnConsent.launch(i) } else parentControl.applyNetFilter()
@@ -38,6 +50,7 @@ class MainActivity : ComponentActivity() {
         enableEdgeToEdge()
         startAction = intent?.action
         if (startAction == ACTION_NET_FILTER) { startAction = null; handleNetFilter() }
+        if (startAction == ACTION_LOCATION) { startAction = null; handleLocation() }
         setContent {
             val vm: MainViewModel = hiltViewModel()
             val settings by vm.settings.collectAsStateWithLifecycle()
@@ -51,6 +64,7 @@ class MainActivity : ComponentActivity() {
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
         if (intent.action == ACTION_NET_FILTER) { handleNetFilter(); return }
+        if (intent.action == ACTION_LOCATION) { handleLocation(); return }
         startAction = intent.action
     }
 
@@ -60,5 +74,7 @@ class MainActivity : ComponentActivity() {
         const val ACTION_TRUST = "com.avi.mikud.TRUST"
         const val ACTION_PARENT = "com.avi.mikud.PARENT"
         const val ACTION_NET_FILTER = "com.avi.mikud.NET_FILTER"
+        const val ACTION_LOCATION = "com.avi.mikud.LOCATION"
+        const val ACTION_ME = "com.avi.mikud.ME"
     }
 }
