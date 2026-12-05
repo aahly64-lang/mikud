@@ -33,7 +33,7 @@
     <string name="pc_seen_hours">Last seen %1$d hours ago</string>
     <string name="pc_seen_days">Last seen %1$d days ago</string>
     <string name="pc_never_seen">Hasn\'t reported yet</string>
-    <string name="pc_saved">Saved ✓ – reaches %1$s\'s phone within about a minute</string>
+    <string name="pc_saved">Saved ✓ – reaches %1$s\'s phone in about 15 seconds</string>
     <string name="pc_req_approved">Approved ✓</string>
     <string name="pc_req_denied">Denied</string>
     <string name="pc_server_old_title">The server needs an update</string>

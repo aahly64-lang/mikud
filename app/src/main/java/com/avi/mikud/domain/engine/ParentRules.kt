@@ -18,6 +18,8 @@ data class ParentState(
     val unapprovedApps: Set<String> = emptySet(),
     /** Logical date for the daily bonus (yyyy-MM-dd). */
     val today: String = "",
+    /** Friday, Saturday or Yom Tov: [ParentPolicy.freeDayLimitMin] applies. */
+    val freeDay: Boolean = false,
 ) {
     fun freeUntil() = maxOf(policy.freeUntil, requestFreeUntil)
 
@@ -28,8 +30,8 @@ data class ParentState(
 object ParentRules {
 
     /** Whether the parent's rules block [pkg] now, and why. Protected packages are handled by the caller. */
-    fun match(pkg: String, essential: Boolean, st: EngineState): Match? {
-        val ps = st.parent ?: return null
+    fun match(pkg: String, essential: Boolean, st: EngineState, ps: ParentState? = st.parent): Match? {
+        ps ?: return null
         val p = ps.policy
         val now = st.now
         // The parent's own choices win over the child's "essential" list.
@@ -48,20 +50,31 @@ object ParentRules {
             val used = st.usage.usageMs(LimitPeriod.DAY)[pkg] ?: 0
             if (used >= lim * 60_000L) return Match(BlockReason.PARENT_LIMIT, null, null, null, pkg)
         }
-        if (p.dailyLimitMin > 0 && totalUsedMs(st) >= allowedMs(ps)) return Match(BlockReason.PARENT_LIMIT, null, null, null)
+        if (p.categoryLimits.isNotEmpty()) {
+            val cat = st.categoryOf(pkg).name
+            p.categoryLimits[cat]?.let { lim ->
+                val used = st.usage.usageMs(LimitPeriod.DAY).filterKeys { st.categoryOf(it).name == cat }.values.sum()
+                if (used >= lim * 60_000L) return Match(BlockReason.PARENT_LIMIT, null, null, null, cat)
+            }
+        }
+        if (limitMin(ps) > 0 && totalUsedMs(st) >= allowedMs(ps)) return Match(BlockReason.PARENT_LIMIT, null, null, null)
         return null
     }
 
+    /** Today's daily limit in minutes (0 = none): the free-day limit on Friday / Saturday / Yom Tov. */
+    fun limitMin(ps: ParentState): Int =
+        if (ps.freeDay && ps.policy.freeDayLimitMin > 0) ps.policy.freeDayLimitMin else ps.policy.dailyLimitMin
+
     /** Minutes left today under the daily limit (null = no limit). */
-    fun remainingMs(st: EngineState): Long? {
-        val ps = st.parent ?: return null
-        if (ps.policy.dailyLimitMin <= 0) return null
+    fun remainingMs(st: EngineState, ps: ParentState? = st.parent): Long? {
+        ps ?: return null
+        if (limitMin(ps) <= 0) return null
         return (allowedMs(ps) - totalUsedMs(st)).coerceAtLeast(0)
     }
 
     fun allowedMs(ps: ParentState): Long {
         val bonus = if (ps.policy.bonusDate == ps.today) ps.policy.bonusMin else 0
-        return (ps.policy.dailyLimitMin + bonus).coerceAtLeast(0) * 60_000L
+        return (limitMin(ps) + bonus).coerceAtLeast(0) * 60_000L
     }
 
     fun totalUsedMs(st: EngineState): Long =
@@ -91,15 +104,15 @@ object ParentRules {
     }
 
     /** Short state for the parent's screen: "lock" / "free" / "shabbat" / "window" / "limit" / "normal". */
-    fun stateName(st: EngineState): String {
-        val ps = st.parent ?: return "normal"
+    fun stateName(st: EngineState, ps: ParentState? = st.parent): String {
+        ps ?: return "normal"
         val now = st.now
         return when {
             now < ps.policy.lockUntil -> "lock"
             now < ps.freeUntil() -> "free"
             ps.shabbatUntil != null -> "shabbat"
             activeWindow(ps.policy.windows, now, st.calendar.zone) != null -> "window"
-            ps.policy.dailyLimitMin > 0 && totalUsedMs(st) >= allowedMs(ps) -> "limit"
+            limitMin(ps) > 0 && totalUsedMs(st) >= allowedMs(ps) -> "limit"
             else -> "normal"
         }
     }

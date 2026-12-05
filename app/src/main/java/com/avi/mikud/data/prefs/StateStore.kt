@@ -28,6 +28,10 @@ import javax.inject.Singleton
 private val Context.dataStore: DataStore<Preferences> by preferencesDataStore(name = "mikud_state")
 
 /** Small state objects (settings, quick block, strict mode, pomodoro) persisted with DataStore as JSON. */
+
+/** The user's own rules before they set anything (the adult filter for oneself lives in the settings, with its PIN). */
+val SELF_DEFAULT = com.avi.mikud.domain.model.ParentPolicy(adultFilter = false, dailyReport = false, tamperAlerts = false, alertTimeUp = false)
+
 @Singleton
 class StateStore @Inject constructor(@ApplicationContext private val context: Context) {
     private val ds get() = context.dataStore
@@ -46,6 +50,7 @@ class StateStore @Inject constructor(@ApplicationContext private val context: Co
         val serviceHeartbeat = longPreferencesKey("service_heartbeat")
         val lastClock = longPreferencesKey("last_clock")
         val parentPolicy = stringPreferencesKey("parent_policy")
+        val selfPolicy = stringPreferencesKey("self_policy")
     }
 
     private fun <T> obj(key: Preferences.Key<String>, ser: KSerializer<T>, default: T): Flow<T> =
@@ -87,6 +92,14 @@ class StateStore @Inject constructor(@ApplicationContext private val context: Co
         p[K.parentPolicy]?.let { runCatching { AppJson.decodeFromString(com.avi.mikud.domain.model.ParentPolicy.serializer(), it) }.getOrNull() }
     }.distinctUntilChanged()
     suspend fun parentPolicyNow() = parentPolicy.first()
+
+    /** The user's own rules ("אני" tab). */
+    val selfPolicy: Flow<com.avi.mikud.domain.model.ParentPolicy> = ds.data.map { p ->
+        p[K.selfPolicy]?.let { runCatching { AppJson.decodeFromString(com.avi.mikud.domain.model.ParentPolicy.serializer(), it) }.getOrNull() }
+            ?: SELF_DEFAULT
+    }.distinctUntilChanged()
+    suspend fun selfPolicyNow() = selfPolicy.first()
+    suspend fun setSelfPolicy(p: com.avi.mikud.domain.model.ParentPolicy) = put(K.selfPolicy, com.avi.mikud.domain.model.ParentPolicy.serializer(), p)
     suspend fun setParentPolicy(p: com.avi.mikud.domain.model.ParentPolicy?) = put(K.parentPolicy, com.avi.mikud.domain.model.ParentPolicy.serializer(), p)
 
     // ---- PIN (hash encrypted with a Keystore key)

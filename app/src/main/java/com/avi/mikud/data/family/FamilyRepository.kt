@@ -207,7 +207,7 @@ class FamilyRepository @Inject constructor(
         val policy = store.parentPolicyNow()
         // The status goes up every few minutes (or right away when something changed), the app list a few times a day.
         val rep = runCatching { reporter.get().report() }.getOrNull()
-        val repKey = rep?.let { listOf(it.st, it.a11y, it.adm, it.vpn, it.vpnNeedsOk, it.pend.size, it.left / 5).joinToString() }
+        val repKey = rep?.let { listOf(it.st, it.a11y, it.adm, it.vpn, it.vpnNeedsOk, it.pend.size, it.left / 5, it.pv, it.locNeedsOk, "%.3f,%.3f".format(it.lat, it.lon)).joinToString() }
         val lastRep = store.getString("fam_rep_at")?.toLongOrNull() ?: 0L
         val sendRep = rep != null && (now - lastRep > 5 * 60_000L || repKey != store.getString("fam_rep_key"))
         val appList = if (sendRep) runCatching { reporter.get().appList() }.getOrNull() else null

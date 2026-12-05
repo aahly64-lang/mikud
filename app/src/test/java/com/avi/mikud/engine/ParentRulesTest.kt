@@ -169,4 +169,38 @@ class ParentRulesTest {
         // Not blocked: the website works.
         assertEquals(DecisionType.ALLOW, engine.evaluateUrl("com.chrome", "https://www.youtube.com", st(ParentPolicy(), now)).type)
     }
+
+    @Test fun categoryTimeLimit() {
+        val now = at(2026, 12, 2, 12)
+        val p = ParentPolicy(categoryLimits = mapOf("GAMES" to 60))
+        val cat: (String) -> AppCategory = { if (it.startsWith("com.game")) AppCategory.GAMES else AppCategory.OTHER }
+        val under = st(p, now, used = mapOf("com.game1" to 20 * 60_000L, "com.game2" to 30 * 60_000L)).copy(categoryOf = cat)
+        assertEquals(DecisionType.ALLOW, engine.evaluateApp("com.game1", under).type)
+        val over = st(p, now, used = mapOf("com.game1" to 40 * 60_000L, "com.game2" to 30 * 60_000L)).copy(categoryOf = cat)
+        assertEquals(BlockReason.PARENT_LIMIT, engine.evaluateApp("com.game2", over).reason)
+        assertEquals(DecisionType.ALLOW, engine.evaluateApp("com.notes", over).type)
+    }
+
+    @Test fun freeDayHasItsOwnLimit() {
+        val now = at(2026, 12, 2, 12)
+        val p = ParentPolicy(dailyLimitMin = 60, freeDayLimitMin = 180)
+        val used = mapOf("com.game" to 90 * 60_000L)
+        assertEquals(BlockReason.PARENT_LIMIT, engine.evaluateApp("com.game", st(p, now, used)).reason)
+        assertEquals(DecisionType.ALLOW, engine.evaluateApp("com.game", st(p, now, used) { it.copy(freeDay = true) }).type)
+    }
+
+    @Test fun myOwnRulesBlockWithMyReasons() {
+        val now = at(2026, 12, 2, 12)
+        fun me(p: ParentPolicy) = EngineState(now = now, calendar = CalendarSpec(zone = zone), essentialApps = setOf("com.phone"),
+            self = ParentState(p, today = "2026-12-02"))
+        val locked = me(ParentPolicy(lockUntil = ParentPolicy.FOREVER, allowedApps = setOf("com.maps")))
+        val d = engine.evaluateApp("com.game", locked)
+        assertEquals(BlockReason.SELF_LOCK, d.reason)
+        assertEquals(NextAction.NONE, d.nextAction)
+        assertEquals(DecisionType.ALLOW, engine.evaluateApp("com.maps", locked).type)
+        assertEquals(DecisionType.ALLOW, engine.evaluateApp("com.phone", locked).type)
+        assertEquals(BlockReason.SELF_APP, engine.evaluateApp("com.tiktok", me(ParentPolicy(blockedApps = setOf("com.tiktok")))).reason)
+        assertEquals(DecisionType.BLOCK, engine.evaluateUrl("com.chrome", "https://reddit.com/r/x", me(ParentPolicy(blockedSites = listOf("reddit.com")))).type)
+        assertEquals(DecisionType.ALLOW, engine.evaluateApp("com.game", me(ParentPolicy())).type)
+    }
 }

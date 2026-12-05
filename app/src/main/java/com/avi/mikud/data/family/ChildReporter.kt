@@ -46,6 +46,15 @@ data class ChildReport(
     val pend: List<List<String>> = emptyList(),
     /** Server time it was saved. */
     val at: Long = 0,
+    /** Version of the parent's rules this phone is using (so the parent sees "✓ arrived"). */
+    val pv: Long = 0,
+    /** Last known location (when the parent asked for it): latitude, longitude, accuracy (m), when. */
+    val lat: Double = 0.0,
+    val lon: Double = 0.0,
+    val acc: Int = 0,
+    val locAt: Long = 0,
+    /** The parent asked for the location but this phone hasn't allowed it. */
+    val locNeedsOk: Boolean = false,
 )
 
 @Singleton
@@ -69,7 +78,9 @@ class ChildReporter @Inject constructor(
         val top = used.entries.sortedByDescending { it.value }.take(6).map { TopApp(apps.label(it.key).take(24), (it.value / 60_000).toInt()) }
         val fg = BlockAccessibilityService.foregroundPackage?.takeIf { it !in excluded }?.let { apps.label(it).take(24) }.orEmpty()
         val bat = runCatching { context.getSystemService(BatteryManager::class.java).getIntProperty(BatteryManager.BATTERY_PROPERTY_CAPACITY) }.getOrDefault(-1)
-        val needVpn = snap.parentPolicy?.netFilter == true
+        val needVpn = snap.parentPolicy?.let { it.netFilter || it.internetOff } == true
+        val loc = if (snap.parentPolicy?.shareLocation == true) lastLocation() else null
+        val locOk = hasLocation()
         return ChildReport(
             scr = (used.values.sum() / 60_000).toInt(),
             top = top,
@@ -86,7 +97,35 @@ class ChildReporter @Inject constructor(
             bat = bat,
             ver = BuildConfig.VERSION_NAME,
             pend = st.parent?.unapprovedApps.orEmpty().take(20).map { listOf(it, apps.label(it).take(24)) },
+            pv = snap.parentPolicy?.version ?: 0,
+            lat = loc?.latitude ?: 0.0,
+            lon = loc?.longitude ?: 0.0,
+            acc = loc?.accuracy?.toInt() ?: 0,
+            locAt = loc?.time ?: 0,
+            locNeedsOk = snap.parentPolicy?.shareLocation == true && !locOk,
         )
+    }
+
+    fun hasLocation(): Boolean = androidx.core.content.ContextCompat.checkSelfPermission(context, android.Manifest.permission.ACCESS_FINE_LOCATION) ==
+        android.content.pm.PackageManager.PERMISSION_GRANTED || androidx.core.content.ContextCompat.checkSelfPermission(context,
+        android.Manifest.permission.ACCESS_COARSE_LOCATION) == android.content.pm.PackageManager.PERMISSION_GRANTED
+
+    /** The newest location Android has, and a request for a fresh one (used by the next report). */
+    @android.annotation.SuppressLint("MissingPermission")
+    private fun lastLocation(): android.location.Location? {
+        if (!hasLocation()) return null
+        val lm = context.getSystemService(android.location.LocationManager::class.java) ?: return null
+        val providers = listOf(android.location.LocationManager.GPS_PROVIDER, android.location.LocationManager.NETWORK_PROVIDER,
+            android.location.LocationManager.PASSIVE_PROVIDER)
+        val best = providers.mapNotNull { p -> runCatching { lm.getLastKnownLocation(p) }.getOrNull() }.maxByOrNull { it.time }
+        if (best == null || System.currentTimeMillis() - best.time > 10 * 60_000L) {
+            val p = providers.firstOrNull { runCatching { lm.isProviderEnabled(it) }.getOrDefault(false) && it != android.location.LocationManager.PASSIVE_PROVIDER }
+            if (p != null) runCatching {
+                androidx.core.location.LocationManagerCompat.getCurrentLocation(lm, p, null as androidx.core.os.CancellationSignal?,
+                    androidx.core.content.ContextCompat.getMainExecutor(context)) { }
+            }
+        }
+        return best
     }
 
     /** Apps a parent may want to block or limit: [package, label], sorted by label. */

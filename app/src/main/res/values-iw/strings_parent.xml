@@ -33,7 +33,7 @@
     <string name="pc_seen_hours">דיווח לפני %1$d שעות</string>
     <string name="pc_seen_days">דיווח לפני %1$d ימים</string>
     <string name="pc_never_seen">עוד לא דיווח</string>
-    <string name="pc_saved">נשמר ✓ – יגיע לטלפון של %1$s תוך כדקה</string>
+    <string name="pc_saved">נשמר ✓ – יגיע לטלפון של %1$s תוך כ-15 שניות</string>
     <string name="pc_req_approved">אושר ✓</string>
     <string name="pc_req_denied">נדחה</string>
     <string name="pc_server_old_title">צריך לעדכן את השרת</string>

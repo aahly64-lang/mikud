@@ -123,6 +123,33 @@ shot 09-parent-tab 1; ui 09-parent-tab-ui
 PTAB=failed; grep -q "Control your child" smoke/09-parent-tab-ui.txt && PTAB=passed
 echo "PARENT TAB: $PTAB"
 
+# 9b. The "Me" tab is the first screen.
+adb shell am start -n $PKG/com.avi.mikud.MainActivity -a com.avi.mikud.ME >/dev/null 2>&1; sleep 5
+shot 09b-me-tab 1; ui 09b-me-tab-ui
+METAB=failed; grep -q "Lock myself" smoke/09b-me-tab-ui.txt && METAB=passed
+echo "ME TAB: $METAB"
+
+# 9c. Lock myself until I charge: apps are blocked; plugging in the charger ends it.
+SELF=skipped
+if [ -n "$TARGET" ]; then
+  adb shell dumpsys battery unplug; sleep 1
+  adb shell am broadcast -n $PKG/com.avi.mikud.debug.DebugControlReceiver --ez selfLock true >/dev/null 2>&1; sleep 3
+  adb shell input keyevent KEYCODE_HOME; sleep 2
+  adb shell monkey -p $TARGET -c android.intent.category.LAUNCHER 1 >/dev/null 2>&1; sleep 6
+  ui 09c-self-lock-ui
+  SELF=failed
+  if grep -q "You locked yourself" smoke/09c-self-lock-ui.txt; then
+    adb shell input keyevent KEYCODE_HOME; sleep 1
+    adb shell dumpsys battery set ac 1; sleep 4
+    adb shell monkey -p $TARGET -c android.intent.category.LAUNCHER 1 >/dev/null 2>&1; sleep 7
+    ui 09c-self-charged-ui
+    grep -q "You locked yourself" smoke/09c-self-charged-ui.txt || SELF=passed
+  fi
+  adb shell dumpsys battery reset
+  adb shell am broadcast -n $PKG/com.avi.mikud.debug.DebugControlReceiver --ez selfLock false >/dev/null 2>&1; sleep 2
+fi
+echo "SELF LOCK TEST: $SELF"
+
 # 10. Parent "lock now" on a supervised phone: any app is blocked with the parent's reason.
 PLOCK=skipped
 if [ -n "$TARGET" ]; then
@@ -155,5 +182,7 @@ if [ "$RESULT" = failed ]; then echo "BLOCK TEST FAILED"; exit 1; fi
 if [ "$GUARD" = failed ]; then echo "GUARD TEST FAILED"; exit 1; fi
 if [ "$PTAB" = failed ]; then echo "PARENT TAB FAILED"; exit 1; fi
 if [ "$PLOCK" = failed ]; then echo "PARENT LOCK TEST FAILED"; exit 1; fi
+if [ "$METAB" = failed ]; then echo "ME TAB FAILED"; exit 1; fi
+if [ "${SELF:-skipped}" = failed ]; then echo "SELF LOCK TEST FAILED"; exit 1; fi
 if [ "${RECENTS:-skipped}" = failed ]; then echo "RECENTS TEST FAILED"; exit 1; fi
 echo "no crashes"

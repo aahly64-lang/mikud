@@ -226,6 +226,8 @@ class BlockActivity : ComponentActivity() {
                 Spacer(Modifier.height(8.dp))
                 Text(reasonText(d.reason, d.profileName), style = MaterialTheme.typography.bodyLarge, textAlign = TextAlign.Center,
                     color = MaterialTheme.colorScheme.onSurfaceVariant)
+                if (d.reason == BlockReason.SELF_LOCK) Text(stringResource(R.string.self_lock_how_to_end), style = MaterialTheme.typography.bodySmall,
+                    textAlign = TextAlign.Center, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 if (d.others > 0) Text(stringResource(R.string.block_more_rules, d.others), style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant)
                 Spacer(Modifier.height(20.dp))

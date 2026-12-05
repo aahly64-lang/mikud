@@ -53,3 +53,10 @@
 | בחירת מקום על מפה | אין ספריית מפות (בלי שירותי Google); מוסיפים מקום לפי המיקום הנוכחי |
 | ווידג'ט Glance מתקדם | ממומש ווידג'ט RemoteViews פשוט |
 | הקטנת קוד (R8) | כבוי כרגע לטובת יציבות |
+
+## 1.4.0 – one app for me and for my kids
+- Tabs: **אני** (my own rules, today's use, lock myself, focus timer, goals), **ילדים** (parent mode), **עוד**.
+- My rules use the same settings as a child's (stored on this phone). Profiles, quick block and strict mode moved to עוד → מתקדם.
+- Lock myself: ends only by plugging in the charger or with a code from the trusted person.
+- Kids: info-only child cards; all controls inside the child's screen; changes reach the phone in ~15 s with "✓ arrived".
+- New controls: time per app type, a different limit on Friday/Saturday/holidays, no internet, block changing the clock, alert when the day's time is up, last location.

@@ -1,0 +1,56 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- 1.4: "Me" tab, self rules, new parent controls -->
+<resources>
+    <string name="tab_me">Me</string>
+    <string name="tab_kids">Kids</string>
+    <string name="more_advanced">Advanced</string>
+    <string name="reason_self_lock">You locked yourself</string>
+    <string name="reason_self_window">Blocked time you set</string>
+    <string name="reason_self_window_named">%1$s – blocked time you set</string>
+    <string name="reason_self_limit">Your time for today is used up</string>
+    <string name="reason_self_app">You blocked this</string>
+    <string name="self_lock_how_to_end">To end it early: put the phone on the charger, or get a code from the person you chose.</string>
+    <string name="clock_guard_toast">Changing the clock is blocked</string>
+    <string name="me_all_stats">All statistics ›</string>
+    <string name="me_lock_title">🔒 Lock myself</string>
+    <string name="me_lock_hint">Only phone, messages and the apps you always allow keep working.</string>
+    <string name="me_lock_charger">Until I charge</string>
+    <string name="me_locked_charger">Locked until you put the phone on the charger</string>
+    <string name="me_locked_until">Locked until %1$s</string>
+    <string name="me_end_lock">End the lock</string>
+    <string name="me_have_code">I have a code from the person I chose</string>
+    <string name="me_lock_ended_charger">Charger connected – your lock ended</string>
+    <string name="me_locked_settings">While you\'re locked, your settings can\'t be changed.</string>
+    <string name="me_focus_sub">Work in rounds, with apps blocked</string>
+    <string name="me_pick_app">Choose an app</string>
+    <string name="me_net_note">Android asks once to allow it (it looks like a VPN).</string>
+    <string name="me_vpn_needed_title">Allow the network filter</string>
+    <string name="me_vpn_needed_body">Tap and allow it once.</string>
+    <string name="pc_free_day_limit">On Friday, Saturday and holidays</string>
+    <string name="pc_free_day_hint">A different daily limit for days off</string>
+    <string name="pc_same_limit">Same</string>
+    <string name="pc_cat_limits">Time per type of app</string>
+    <string name="pc_cat_limits_hint">For example: all games together, up to an hour a day</string>
+    <string name="pc_add_cat_limit">+ Add a limit for a type</string>
+    <string name="pc_internet_off">No internet</string>
+    <string name="pc_internet_off_sub">The phone works, but no browsing and no online apps</string>
+    <string name="pc_protect">Stop tricks</string>
+    <string name="pc_clock">Don\'t allow changing the clock</string>
+    <string name="pc_clock_sub">Closes the date &amp; time settings, so time can\'t be \"added\"</string>
+    <string name="pc_location">📍 Location</string>
+    <string name="pc_share_loc">Show me where the phone is</string>
+    <string name="pc_share_loc_sub">The last known location, updated every few minutes</string>
+    <string name="pc_loc_wait">Waiting for the child\'s phone to allow location</string>
+    <string name="pc_loc_none">No location yet (location may be off on the phone)</string>
+    <string name="pc_loc_when">Location from: %1$s</string>
+    <string name="pc_loc_open">Open in the map</string>
+    <string name="pc_loc_needed_title">Allow location</string>
+    <string name="pc_loc_needed_body">Your parent asked to see where the phone is. Tap and allow (\"all the time\").</string>
+    <string name="pc_w_loc">Location isn\'t allowed on the child\'s phone yet</string>
+    <string name="pc_time_up">Tell me when today\'s time is up</string>
+    <string name="pc_time_up_sub">A notification on your phone</string>
+    <string name="pc_n_time_up">%1$s\'s time for today is up</string>
+    <string name="pc_arrived">✓ The last change reached the phone</string>
+    <string name="pc_waiting_arrive">⏳ Sending to the phone…</string>
+    <string name="pc_asks_badge">🙋 Asks for more time (%1$d)</string>
+</resources>

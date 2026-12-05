@@ -1,0 +1,56 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- 1.4: "Me" tab, self rules, new parent controls -->
+<resources>
+    <string name="tab_me">אני</string>
+    <string name="tab_kids">ילדים</string>
+    <string name="more_advanced">מתקדם</string>
+    <string name="reason_self_lock">נעלת את עצמך</string>
+    <string name="reason_self_window">זמן חסימה שקבעת</string>
+    <string name="reason_self_window_named">%1$s – זמן חסימה שקבעת</string>
+    <string name="reason_self_limit">הזמן שקבעת להיום נגמר</string>
+    <string name="reason_self_app">חסמת את זה</string>
+    <string name="self_lock_how_to_end">כדי לסיים קודם: מחברים את הטלפון למטען, או מקבלים קוד מהאדם שבחרת.</string>
+    <string name="clock_guard_toast">שינוי השעון חסום</string>
+    <string name="me_all_stats">כל הסטטיסטיקות ›</string>
+    <string name="me_lock_title">🔒 לנעול את עצמי</string>
+    <string name="me_lock_hint">רק טלפון, הודעות והאפליקציות שמותרות תמיד ימשיכו לעבוד.</string>
+    <string name="me_lock_charger">עד שאחבר למטען</string>
+    <string name="me_locked_charger">נעול עד שתחבר את הטלפון למטען</string>
+    <string name="me_locked_until">נעול עד %1$s</string>
+    <string name="me_end_lock">לבטל את הנעילה</string>
+    <string name="me_have_code">יש לי קוד מהאדם שבחרתי</string>
+    <string name="me_lock_ended_charger">חיברת למטען – הנעילה הסתיימה</string>
+    <string name="me_locked_settings">בזמן הנעילה אי אפשר לשנות את ההגדרות.</string>
+    <string name="me_focus_sub">עבודה בסבבים, עם אפליקציות חסומות</string>
+    <string name="me_pick_app">בחירת אפליקציה</string>
+    <string name="me_net_note">אנדרואיד יבקש פעם אחת לאשר (זה נראה כמו VPN).</string>
+    <string name="me_vpn_needed_title">לאשר את סינון הרשת</string>
+    <string name="me_vpn_needed_body">לוחצים כאן ומאשרים פעם אחת.</string>
+    <string name="pc_free_day_limit">בשישי, שבת וחג</string>
+    <string name="pc_free_day_hint">מגבלה יומית אחרת לימי חופש</string>
+    <string name="pc_same_limit">אותו דבר</string>
+    <string name="pc_cat_limits">זמן לפי סוג אפליקציה</string>
+    <string name="pc_cat_limits_hint">למשל: כל המשחקים ביחד, עד שעה ביום</string>
+    <string name="pc_add_cat_limit">+ להוסיף מגבלה לסוג</string>
+    <string name="pc_internet_off">לכבות את האינטרנט</string>
+    <string name="pc_internet_off_sub">הטלפון עובד, בלי גלישה ובלי אפליקציות שצריכות רשת</string>
+    <string name="pc_protect">מניעת עקיפה</string>
+    <string name="pc_clock">לא לאפשר לשנות את השעון</string>
+    <string name="pc_clock_sub">סוגר את הגדרות התאריך והשעה, כדי שלא יוסיפו זמן</string>
+    <string name="pc_location">📍 מיקום</string>
+    <string name="pc_share_loc">להראות לי איפה הטלפון</string>
+    <string name="pc_share_loc_sub">המיקום האחרון, מתעדכן כל כמה דקות</string>
+    <string name="pc_loc_wait">מחכה שבטלפון של הילד יאשרו מיקום</string>
+    <string name="pc_loc_none">עוד אין מיקום (אולי המיקום כבוי בטלפון)</string>
+    <string name="pc_loc_when">המיקום: %1$s</string>
+    <string name="pc_loc_open">לפתוח במפה</string>
+    <string name="pc_loc_needed_title">לאשר מיקום</string>
+    <string name="pc_loc_needed_body">ההורה ביקש לראות איפה הטלפון. לוחצים ומאשרים (\"כל הזמן\").</string>
+    <string name="pc_w_loc">בטלפון של הילד עוד לא אישרו מיקום</string>
+    <string name="pc_time_up">להודיע לי כשנגמר הזמן היומי</string>
+    <string name="pc_time_up_sub">התראה בטלפון שלך</string>
+    <string name="pc_n_time_up">הזמן של %1$s להיום נגמר</string>
+    <string name="pc_arrived">✓ השינוי האחרון הגיע לטלפון</string>
+    <string name="pc_waiting_arrive">⏳ נשלח לטלפון…</string>
+    <string name="pc_asks_badge">🙋 מבקש עוד זמן (%1$d)</string>
+</resources>

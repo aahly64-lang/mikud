@@ -61,7 +61,7 @@ class DnsFilterService : VpnService() {
         val q = DnsPacket.parseQuery(pkt) ?: return null
         val host = q.name.lowercase().trimEnd('.')
         val answer: ByteArray = when {
-            isBlocked(host) -> DnsPacket.nxdomain(q.dns, q.questionEnd)
+            blockAll || isBlocked(host) -> DnsPacket.nxdomain(q.dns, q.questionEnd)
             safeTarget(host) != null -> {
                 val target = safeTarget(host)!!
                 val up = ask(DnsPacket.query(target, q.qtype)) ?: return null
@@ -124,6 +124,8 @@ class DnsFilterService : VpnService() {
         private const val ACTION_STOP = "com.avi.mikud.DNS_STOP"
         private val UPSTREAM = listOf("1.1.1.3", "1.0.0.3")
 
+        /** "No internet": every name gets "no such site". */
+        @Volatile var blockAll = false
         @Volatile var running = false
             private set
         /** Set when the filter was turned off from outside Mikud (reported to the parent). */
