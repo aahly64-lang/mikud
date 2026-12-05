@@ -55,11 +55,17 @@ class DebugControlReceiver : BroadcastReceiver() {
         }
         if (intent.hasExtra("parentLock")) {
             // Acts like a supervised child's phone whose parent pressed "lock now" (or clears it again).
+            // "childFree": a supervised child's phone whose parent set nothing (no lock).
             val on = intent.getBooleanExtra("parentLock", false)
+            val free = intent.getBooleanExtra("childFree", false)
             val pending = goAsync()
             CoroutineScope(Dispatchers.IO).launch {
-                store.updateSettings { it.copy(familyRole = if (on) "child" else "") }
-                store.setParentPolicy(if (on) com.avi.mikud.domain.model.ParentPolicy(version = 1, lockUntil = com.avi.mikud.domain.model.ParentPolicy.FOREVER) else null)
+                store.updateSettings { it.copy(familyRole = if (on || free) "child" else "") }
+                store.setParentPolicy(when {
+                    on -> com.avi.mikud.domain.model.ParentPolicy(version = 1, lockUntil = com.avi.mikud.domain.model.ParentPolicy.FOREVER)
+                    free -> com.avi.mikud.domain.model.ParentPolicy(version = 2)
+                    else -> null
+                })
                 Log.i("MikudSmoke", "parent lock: $on")
                 pending.finish()
             }
