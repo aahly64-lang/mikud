@@ -63,9 +63,23 @@ data class ParentPolicy(
     val alertTimeUp: Boolean = true,
     /** The child's phone sends its last location. */
     val shareLocation: Boolean = false,
+    /** Places: tell the parent when the child arrives / leaves. */
+    val zones: List<Zone> = emptyList(),
 ) {
     companion object { const val FOREVER = Long.MAX_VALUE / 2 }
 }
+
+/** A place on the map ([radiusM] meters around [lat],[lon]). */
+@Serializable
+data class Zone(
+    val id: String = "",
+    val name: String = "",
+    val lat: Double = 0.0,
+    val lon: Double = 0.0,
+    val radiusM: Int = 200,
+    val onEnter: Boolean = true,
+    val onLeave: Boolean = true,
+)
 
 /** [days] uses ISO numbers (1 = Monday … 7 = Sunday) of the day the window STARTS. End before start = crosses midnight. */
 @Serializable

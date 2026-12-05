@@ -48,6 +48,7 @@ class MaintenanceWorker @AssistedInject constructor(
     private val apps: com.avi.mikud.data.system.AppsRepository,
     private val family: com.avi.mikud.data.family.FamilyRepository,
     private val parentControl: com.avi.mikud.enforcement.ParentControl,
+    private val parentAlerts: ParentAlerts,
 ) : CoroutineWorker(ctx, params) {
 
     override suspend fun doWork(): Result {
@@ -60,7 +61,7 @@ class MaintenanceWorker @AssistedInject constructor(
             if (a11y) store.putString("fam_a11y_off", null)
             parentControl.sync()
         }
-        if (snap.settings.familyRole == "parent") runCatching { parentAlerts() }
+        if (snap.settings.familyRole == "parent") runCatching { parentAlerts.check() }
         val st = rules.engineState(snap = snap)
         val cal = st.calendar
         val now = st.now
@@ -83,50 +84,6 @@ class MaintenanceWorker @AssistedInject constructor(
         scheduler.reschedule()
         widgets.updateAll()
         return Result.success()
-    }
-
-    /** Parent phone: a notification for new requests, attempts to get around Mikud and a child that went silent. */
-    private suspend fun parentAlerts() {
-        val o = family.overview() ?: return
-        val ctx = applicationContext
-        val seenReq = store.getString("pa_req").orEmpty().split(',').toSet()
-        val newReq = o.requests.filter { it.id !in seenReq }
-        newReq.firstOrNull()?.let { r ->
-            notifier.post(Notifier.CH_ALERTS, 41, ctx.getString(R.string.pc_n_request, r.childName, r.minutes), r.reason.ifBlank { null },
-                action = com.avi.mikud.MainActivity.ACTION_PARENT)
-        }
-        store.putString("pa_req", o.requests.joinToString(",") { it.id })
-        val lastEv = store.getString("pa_ev")?.toLongOrNull() ?: System.currentTimeMillis()
-        var maxEv = lastEv
-        for (c in o.children) {
-            val fresh = c.events.filter { it.at > lastEv }
-            fresh.maxOfOrNull { it.at }?.let { maxEv = maxOf(maxEv, it) }
-            fresh.lastOrNull()?.let { e ->
-                notifier.post(Notifier.CH_ALERTS, 42, ctx.getString(R.string.pc_n_event, c.name), com.avi.mikud.ui.screens.eventText(ctx, e.type),
-                    action = com.avi.mikud.MainActivity.ACTION_PARENT)
-            }
-            // Today's time is used up – once a day.
-            val rep = c.report
-            if (c.policy?.alertTimeUp != false && rep != null && rep.st == "limit") {
-                val day = java.time.LocalDate.now().toString()
-                val k = "pa_lim_${c.id}"
-                if (store.getString(k) != day) {
-                    notifier.post(Notifier.CH_ALERTS, 44, ctx.getString(R.string.pc_n_time_up, c.name), null, action = com.avi.mikud.MainActivity.ACTION_PARENT)
-                    store.putString(k, day)
-                }
-            }
-            // Silent for 12 hours (phone off, no internet, or Mikud removed) – once per silence.
-            val seen = c.seen ?: continue
-            val key = "pa_off_${c.id}"
-            if (System.currentTimeMillis() - seen > 12 * 3_600_000L) {
-                if (store.getString(key) != seen.toString()) {
-                    notifier.post(Notifier.CH_ALERTS, 43, ctx.getString(R.string.pc_n_offline, c.name), ctx.getString(R.string.pc_n_offline_body),
-                        action = com.avi.mikud.MainActivity.ACTION_PARENT)
-                    store.putString(key, seen.toString())
-                }
-            }
-        }
-        store.putString("pa_ev", maxEv.toString())
     }
 
     private suspend fun snapshotDay(date: LocalDate, cal: com.avi.mikud.domain.engine.CalendarSpec) {
