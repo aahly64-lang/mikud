@@ -457,7 +457,9 @@ private fun ChildHome(vm: FamilyViewModel, c: ChildLink) {
     SectionCard(title = stringResource(R.string.fam_ask_title)) { ChildRequest(vm) }
     SectionCard(title = stringResource(R.string.fam_parent_only)) {
         if (unlocked) {
-            Text(stringResource(R.string.fam_unlocked_until, formatTime(snap.settings.protectionUnlockedUntil)), color = MaterialTheme.colorScheme.primary)
+            Text(stringResource(R.string.fam_unlocked_until, formatTime(snap.settings.protectionUnlockedUntil)), color = MaterialTheme.colorScheme.primary,
+                style = MaterialTheme.typography.titleMedium)
+            Button({ vm.run({ vm.family.closeNow(); null }) { err = it } }, Modifier.fillMaxWidth().padding(top = 6.dp)) { Text(stringResource(R.string.fam_close_now)) }
             OutlinedButton({ vm.run({ vm.family.leaveAsChild() }) { err = it } }, Modifier.padding(top = 6.dp)) { Text(stringResource(R.string.fam_leave)) }
             ErrorText(err)
         } else ParentUnlock(vm, c)

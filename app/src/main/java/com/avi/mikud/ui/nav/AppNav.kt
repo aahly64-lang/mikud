@@ -38,7 +38,6 @@ import com.avi.mikud.ui.screens.MoreScreen
 import com.avi.mikud.ui.screens.OnboardingScreen
 import com.avi.mikud.ui.screens.PermissionsScreen
 import com.avi.mikud.ui.screens.ProfileEditorScreen
-import com.avi.mikud.ui.screens.ProfilesScreen
 import com.avi.mikud.ui.screens.QuickBlockScreen
 import com.avi.mikud.ui.screens.SettingsScreen
 import com.avi.mikud.ui.screens.StatsScreen
@@ -113,7 +112,6 @@ fun AppNav(onboardingDone: Boolean, startAction: String?, onActionHandled: () ->
         NavHost(nav, startDestination = if (onboardingDone) Routes.HOME else Routes.ONBOARDING, modifier = Modifier.padding(bottom = pad.calculateBottomPadding())) {
             composable(Routes.ONBOARDING) { OnboardingScreen(onFinish = { nav.navigate(Routes.HOME) { popUpTo(Routes.ONBOARDING) { inclusive = true } } }) }
             composable(Routes.HOME) { com.avi.mikud.ui.screens.MeScreen(go) }
-            composable(Routes.PROFILES) { ProfilesScreen(go) }
             composable(Routes.STATS) { StatsScreen() }
             composable(Routes.PARENT) { com.avi.mikud.ui.screens.ParentScreen(go) }
             composable(Routes.MORE) { MoreScreen(go) }

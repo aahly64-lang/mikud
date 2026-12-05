@@ -90,4 +90,13 @@
     <string name="pc_still_window">blocked hours</string>
     <string name="pc_still_limit">today\'s time is used up</string>
     <string name="pc_open_fully_hour">🔓 Open fully for an hour</string>
+    <string name="pc_mode_title">%1$s\'s phone is…</string>
+    <string name="pc_mode_open">🟢 Open – nothing blocks</string>
+    <string name="pc_mode_normal">⚪ Normal – by the settings</string>
+    <string name="pc_mode_lock">🔴 Locked</string>
+    <string name="pc_mode_open_hint">Nothing blocks at all – no rule, no Shabbat, no limit, no filter – until you press Normal or Locked.</string>
+    <string name="pc_mode_normal_hint">The settings below apply.</string>
+    <string name="pc_mode_lock_hint">Only phone, messages and the apps you always allow work – until you press Open or Normal.</string>
+    <string name="pc_state_open">🟢 Open – nothing blocks</string>
+    <string name="fam_close_now">Close the phone again now</string>
 </resources>

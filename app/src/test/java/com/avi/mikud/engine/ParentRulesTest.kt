@@ -51,11 +51,12 @@ class ParentRulesTest {
         assertEquals(DecisionType.ALLOW, engine.evaluateApp("com.game", st(ParentPolicy(lockUntil = now - 1), now)).type)
     }
 
-    @Test fun freeTimeOpensTimesButNotBlockedApps() {
+    @Test fun freeTimeOpensEverythingEvenBlockedApps() {
         val now = at(2026, 12, 2, 23)
         val p = ParentPolicy(freeUntil = now + 60_000, windows = listOf(TimeWindow(startMin = 22 * 60, endMin = 7 * 60)), blockedApps = setOf("com.tiktok"))
         assertEquals(DecisionType.ALLOW, engine.evaluateApp("com.game", st(p, now)).type)
-        assertEquals(BlockReason.PARENT_APP, engine.evaluateApp("com.tiktok", st(p, now)).reason)
+        assertEquals(DecisionType.ALLOW, engine.evaluateApp("com.tiktok", st(p, now)).type)
+        assertEquals(BlockReason.PARENT_APP, engine.evaluateApp("com.tiktok", st(p.copy(freeUntil = 0), now - 3 * 3_600_000L)).reason)
         // A request the parent approved works the same way.
         val q = p.copy(freeUntil = 0)
         assertEquals(DecisionType.ALLOW, engine.evaluateApp("com.game", st(q, now) { it.copy(requestFreeUntil = now + 1) }).type)
@@ -140,13 +141,16 @@ class ParentRulesTest {
         assertEquals(BlockReason.PARENT_APP, engine.evaluateApp("com.tiktok", st(p, now)).reason)
     }
 
-    @Test fun categoriesAndBrowsersAreBlockedEvenInFreeTime() {
+    @Test fun categoriesAndBrowsersBlockedButOpenInFreeTime() {
         val now = at(2026, 12, 2, 12)
-        val p = ParentPolicy(freeUntil = now + 60_000, blockedCategories = setOf("GAMES"), blockBrowsers = true)
+        val p = ParentPolicy(blockedCategories = setOf("GAMES"), blockBrowsers = true)
         val s = st(p, now).copy(categoryOf = { if (it == "com.game") AppCategory.GAMES else AppCategory.OTHER }, allBrowsers = setOf("com.chrome"))
         assertEquals(BlockReason.PARENT_APP, engine.evaluateApp("com.game", s).reason)
         assertEquals(BlockReason.PARENT_APP, engine.evaluateApp("com.chrome", s).reason)
         assertEquals(DecisionType.ALLOW, engine.evaluateApp("com.notes", s).type)
+        val free = s.copy(parent = s.parent!!.copy(policy = p.copy(freeUntil = now + 60_000)))
+        assertEquals(DecisionType.ALLOW, engine.evaluateApp("com.game", free).type)
+        assertEquals(DecisionType.ALLOW, engine.evaluateApp("com.chrome", free).type)
     }
 
     @Test fun parentSitesAndShorts() {

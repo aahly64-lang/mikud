@@ -90,4 +90,13 @@
     <string name="pc_still_window">שעות חסימה</string>
     <string name="pc_still_limit">הזמן היומי נגמר</string>
     <string name="pc_open_fully_hour">🔓 לפתוח לגמרי לשעה</string>
+    <string name="pc_mode_title">הטלפון של %1$s…</string>
+    <string name="pc_mode_open">🟢 פתוח – בלי שום חסימה</string>
+    <string name="pc_mode_normal">⚪ רגיל – לפי ההגדרות</string>
+    <string name="pc_mode_lock">🔴 נעול</string>
+    <string name="pc_mode_open_hint">שום דבר לא חוסם – אף חוק, לא שבת, לא מגבלת זמן ולא סינון – עד שתלחץ רגיל או נעול.</string>
+    <string name="pc_mode_normal_hint">ההגדרות שלמטה פועלות.</string>
+    <string name="pc_mode_lock_hint">רק טלפון, הודעות והאפליקציות שמותרות תמיד עובדות – עד שתלחץ פתוח או רגיל.</string>
+    <string name="pc_state_open">🟢 פתוח – שום דבר לא חוסם</string>
+    <string name="fam_close_now">לסגור את הטלפון שוב עכשיו</string>
 </resources>

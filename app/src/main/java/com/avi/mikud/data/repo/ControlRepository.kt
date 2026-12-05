@@ -72,7 +72,7 @@ class ControlRepository @Inject constructor(
     /** A trusted person's one-time answer opens a 15-minute window in which blocks can be changed. */
     suspend fun unlockProtection(answer: String): ActionResult {
         if (!consumeTrustAnswer(answer)) return ActionResult.Error("pin_wrong")
-        val until = System.currentTimeMillis() + 15 * 60_000L
+        val until = System.currentTimeMillis() + 60 * 60_000L // the phone is fully open for an hour
         store.updateSettings { it.copy(protectionUnlockedUntil = until) }
         log("PROTECTION", "released by trusted person")
         return ActionResult.Done

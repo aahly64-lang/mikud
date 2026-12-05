@@ -46,10 +46,19 @@ data class RulesSnapshot(
 ) {
     /** The user locked themselves ("אני" → lock now). */
     fun selfLocked(now: Long) = now < selfPolicy.lockUntil
-    /** Network filter / no internet wanted by the parent (child phone) or by the user. */
-    val netFilterWanted get() = (supervised && (parentPolicy!!.netFilter || parentPolicy.internetOff)) || selfPolicy.netFilter || selfPolicy.internetOff
-    val internetOff get() = (supervised && parentPolicy!!.internetOff) || selfPolicy.internetOff
-    val blockClockChange get() = (supervised && parentPolicy!!.blockClockChange) || selfPolicy.blockClockChange
+    /**
+     * The phone is fully open – nothing blocks: the parent pressed "open" (or gave free time / approved a request) and
+     * didn't lock, or the family password / a trusted person's code was entered on this phone. Same rule as [BlockingEngine.isOpen].
+     */
+    fun isOpen(now: Long = System.currentTimeMillis()): Boolean {
+        if (now < settings.protectionUnlockedUntil) return true // the password on this phone beats everything, even a lock
+        if (!supervised || now < parentPolicy!!.lockUntil) return false // "locked" beats free time
+        return now < parentPolicy.freeUntil || now < settings.familyReleaseUntil
+    }
+    /** Network filter / no internet wanted by the parent (child phone) or by the user (never while the phone is open). */
+    val netFilterWanted get() = !isOpen() && ((supervised && (parentPolicy!!.netFilter || parentPolicy.internetOff)) || selfPolicy.netFilter || selfPolicy.internetOff)
+    val internetOff get() = !isOpen() && ((supervised && parentPolicy!!.internetOff) || selfPolicy.internetOff)
+    val blockClockChange get() = !isOpen() && ((supervised && parentPolicy!!.blockClockChange) || selfPolicy.blockClockChange)
 
     val supervised get() = settings.familyRole == "child" && parentPolicy != null
     /** A child's phone in a family: its own local profiles / quick block / timer never block it. */
@@ -121,8 +130,8 @@ class RuleStore @Inject constructor(
             now = now,
             calendar = cal,
             context = snap.context,
-            // On a child's phone only the parent's rules count: old local profiles / quick block / timer are ignored.
-            profiles = if (snap.childPhone) emptyList() else snap.profiles,
+            // Profiles were removed from the app (1.6): old ones never block. On a child's phone only the parent's rules count.
+            profiles = emptyList(),
             quickBlock = if (snap.childPhone) null else snap.quickBlock,
             pomodoro = if (snap.childPhone) null else snap.pomodoro,
             strict = snap.strict,
@@ -138,7 +147,7 @@ class RuleStore @Inject constructor(
             self = selfState(now, snap, cal),
             supportedBrowsers = BrowserSupport.URL_BAR_IDS.keys,
             allBrowsers = apps.browsers,
-        ).withFamilyRelease(maxOf(snap.settings.familyReleaseUntil, if (snap.supervised) snap.parentPolicy!!.freeUntil else 0L))
+        ).withFamilyRelease(snap.settings.protectionUnlockedUntil)
     }
 
     @Volatile private var shabbatCache: Pair<Long, Long?> = 0L to null

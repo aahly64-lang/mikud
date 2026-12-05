@@ -53,7 +53,6 @@ fun MoreScreen(go: (String) -> Unit) {
         Text(stringResource(R.string.more_advanced), style = MaterialTheme.typography.titleSmall, modifier = Modifier.padding(start = 16.dp, top = 16.dp, bottom = 4.dp),
             color = MaterialTheme.colorScheme.onSurfaceVariant)
         listOf(
-            Triple(R.string.tab_profiles, Icons.Default.Layers, Routes.PROFILES),
             Triple(R.string.quick_title, Icons.Default.Bolt, Routes.QUICK),
             Triple(R.string.strict_mode, Icons.Default.Lock, Routes.STRICT),
         ).forEach { (label, icon, route) ->

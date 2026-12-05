@@ -11,6 +11,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -330,7 +331,8 @@ private fun StatusCard(child: ChildInfo, p: ParentPolicy, now: Long, asks: Int =
             Text(if (seen == null) stringResource(R.string.pc_never_seen) else agoText(ctx, seen, now), style = MaterialTheme.typography.bodySmall)
             val state = when {
                 now < p.lockUntil -> stringResource(R.string.pc_state_lock) + (if (p.lockUntil < ParentPolicy.FOREVER) " · " + stringResource(R.string.pc_until, formatTime(p.lockUntil)) else "")
-                now < p.freeUntil -> stringResource(R.string.pc_state_free) + " · " + stringResource(R.string.pc_until, formatTime(p.freeUntil))
+                now < p.freeUntil -> if (p.freeUntil >= ParentPolicy.FOREVER) stringResource(R.string.pc_state_open)
+                    else stringResource(R.string.pc_state_free) + " · " + stringResource(R.string.pc_until, formatTime(p.freeUntil))
                 r?.st == "free" -> stringResource(R.string.pc_state_free)
                 r?.st == "shabbat" -> stringResource(R.string.pc_state_shabbat)
                 r?.st == "window" -> stringResource(R.string.pc_state_window)
@@ -379,49 +381,37 @@ private fun StatusCard(child: ChildInfo, p: ParentPolicy, now: Long, asks: Int =
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun QuickActions(child: ChildInfo, p: ParentPolicy, vm: ParentViewModel, now: Long) {
-    SectionCard(title = stringResource(R.string.pc_quick)) {
+    // One simple choice: open (nothing blocks) / normal (the rules below) / locked.
+    SectionCard(title = stringResource(R.string.pc_mode_title, child.name)) {
         val locked = now < p.lockUntil
-        val free = now < p.freeUntil || child.report?.st == "free"
-        if (locked) Button({ vm.save(child) { it.copy(lockUntil = 0) } }, Modifier.fillMaxWidth()) { Text(stringResource(R.string.pc_unlock)) }
-        else {
-            Text(stringResource(R.string.pc_lock_now), style = MaterialTheme.typography.titleSmall)
-            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                fun lock(until: Long) = vm.save(child) { lockPolicy(it, until) }
-                Button({ lock(ParentPolicy.FOREVER) }, colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.error)) {
-                    Text(stringResource(R.string.pc_lock_until_open))
-                }
-                OutlinedButton({ lock(now + 3_600_000L) }) { Text(stringResource(R.string.pc_lock_hour)) }
-                OutlinedButton({ lock(now + 7_200_000L) }) { Text(stringResource(R.string.pc_lock_2h)) }
-                OutlinedButton({ lock(nextTime(7 * 60)) }) { Text(stringResource(R.string.pc_lock_morning)) }
-            }
+        val open = !locked && now < p.freeUntil
+        val normal = !locked && !open
+        @Composable
+        fun choice(selected: Boolean, text: String, color: androidx.compose.ui.graphics.Color, onClick: () -> Unit) {
+            val m = Modifier.fillMaxWidth().padding(top = 6.dp).height(56.dp)
+            if (selected) Button(onClick, m, colors = ButtonDefaults.buttonColors(containerColor = color)) { Text("✓  $text", style = MaterialTheme.typography.titleMedium) }
+            else OutlinedButton(onClick, m) { Text(text, style = MaterialTheme.typography.titleMedium) }
         }
-        // Unlocked, but another rule still closes the phone: say which, and offer to open it fully.
+        choice(open, stringResource(R.string.pc_mode_open), androidx.compose.ui.graphics.Color(0xFF2E7D32)) {
+            vm.save(child) { it.copy(freeUntil = ParentPolicy.FOREVER, lockUntil = 0) }
+        }
+        choice(normal, stringResource(R.string.pc_mode_normal), MaterialTheme.colorScheme.primary) {
+            vm.save(child) { it.copy(freeUntil = 0, lockUntil = 0, cancelRequestFree = System.currentTimeMillis()) }
+        }
+        choice(locked, stringResource(R.string.pc_mode_lock), MaterialTheme.colorScheme.error) {
+            vm.save(child) { lockPolicy(it, ParentPolicy.FOREVER) }
+        }
+        Text(stringResource(when { open -> R.string.pc_mode_open_hint; locked -> R.string.pc_mode_lock_hint; else -> R.string.pc_mode_normal_hint }),
+            style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(top = 8.dp))
+        // Normal mode, but a rule closes the phone right now: say which (pressing "open" opens everything).
         val still = when (child.report?.st) {
             "shabbat" -> stringResource(R.string.pc_still_shabbat)
             "window" -> stringResource(R.string.pc_still_window)
             "limit" -> stringResource(R.string.pc_still_limit)
             else -> null
         }
-        if (!locked && !free && still != null) {
-            Text(stringResource(R.string.pc_still_blocked, still), style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.error, modifier = Modifier.padding(top = 8.dp))
-            Button({ vm.save(child) { it.copy(freeUntil = now + 60 * 60_000L, lockUntil = 0) } }, Modifier.fillMaxWidth().padding(top = 4.dp)) {
-                Text(stringResource(R.string.pc_open_fully_hour))
-            }
-        }
-        HorizontalDivider(Modifier.padding(vertical = 10.dp))
-        if (free) OutlinedButton({ vm.save(child) { it.copy(freeUntil = 0, cancelRequestFree = System.currentTimeMillis()) } }, Modifier.fillMaxWidth()) { Text(stringResource(R.string.pc_end_free)) }
-        else {
-            Text(stringResource(R.string.pc_free_now), style = MaterialTheme.typography.titleSmall)
-            Text(stringResource(R.string.pc_free_hint), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                fun freeFor(min: Int) = vm.save(child) { it.copy(freeUntil = now + min * 60_000L, lockUntil = 0) }
-                OutlinedButton({ freeFor(15) }) { Text(stringResource(R.string.pc_m, 15)) }
-                OutlinedButton({ freeFor(30) }) { Text(stringResource(R.string.pc_m, 30)) }
-                OutlinedButton({ freeFor(60) }) { Text(stringResource(R.string.pc_hour)) }
-                OutlinedButton({ freeFor(120) }) { Text(stringResource(R.string.pc_hours2)) }
-            }
-        }
+        if (normal && still != null) Text(stringResource(R.string.pc_still_blocked, still), style = MaterialTheme.typography.bodyMedium,
+            color = MaterialTheme.colorScheme.error, modifier = Modifier.padding(top = 8.dp))
         if (p.dailyLimitMin > 0) {
             HorizontalDivider(Modifier.padding(vertical = 10.dp))
             Text(stringResource(R.string.pc_today_time), style = MaterialTheme.typography.titleSmall)
