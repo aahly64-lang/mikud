@@ -24,6 +24,11 @@ class DebugControlReceiver : BroadcastReceiver() {
     @Inject lateinit var zones: com.avi.mikud.enforcement.ZoneWatcher
 
     override fun onReceive(context: Context, intent: Intent) {
+        if (intent.hasExtra("clearQuick")) {
+            val pending = goAsync()
+            CoroutineScope(Dispatchers.IO).launch { store.setQuickBlock(null); Log.i("MikudSmoke", "quick block cleared"); pending.finish() }
+            return
+        }
         if (intent.hasExtra("zone")) {
             // A place at 32.0,34.8 (200 m), then location fixes: "zone"=on|fix with lat/lon extras.
             when (intent.getStringExtra("zone")) {

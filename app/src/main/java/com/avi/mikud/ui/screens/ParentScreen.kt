@@ -395,6 +395,20 @@ private fun QuickActions(child: ChildInfo, p: ParentPolicy, vm: ParentViewModel,
                 OutlinedButton({ lock(nextTime(7 * 60)) }) { Text(stringResource(R.string.pc_lock_morning)) }
             }
         }
+        // Unlocked, but another rule still closes the phone: say which, and offer to open it fully.
+        val still = when (child.report?.st) {
+            "shabbat" -> stringResource(R.string.pc_still_shabbat)
+            "window" -> stringResource(R.string.pc_still_window)
+            "limit" -> stringResource(R.string.pc_still_limit)
+            else -> null
+        }
+        if (!locked && !free && still != null) {
+            Text(stringResource(R.string.pc_still_blocked, still), style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.error, modifier = Modifier.padding(top = 8.dp))
+            Button({ vm.save(child) { it.copy(freeUntil = now + 60 * 60_000L, lockUntil = 0) } }, Modifier.fillMaxWidth().padding(top = 4.dp)) {
+                Text(stringResource(R.string.pc_open_fully_hour))
+            }
+        }
         HorizontalDivider(Modifier.padding(vertical = 10.dp))
         if (free) OutlinedButton({ vm.save(child) { it.copy(freeUntil = 0, cancelRequestFree = System.currentTimeMillis()) } }, Modifier.fillMaxWidth()) { Text(stringResource(R.string.pc_end_free)) }
         else {

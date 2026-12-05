@@ -81,6 +81,8 @@ import kotlinx.coroutines.launch
 import java.time.LocalDate
 import java.time.ZoneId
 import javax.inject.Inject
+import com.avi.mikud.domain.engine.DecisionType
+import androidx.lifecycle.repeatOnLifecycle
 
 /** Full-screen block screen shown on top of a blocked app. */
 @AndroidEntryPoint
@@ -89,6 +91,7 @@ class BlockActivity : ComponentActivity() {
     @Inject lateinit var apps: AppsRepository
     @Inject lateinit var events: EventDao
     @Inject lateinit var store: StateStore
+    @Inject lateinit var rules: com.avi.mikud.data.repo.RuleStore
 
     private var data by mutableStateOf<BlockData?>(null)
     private var attempts by mutableIntStateOf(0)
@@ -101,6 +104,20 @@ class BlockActivity : ComponentActivity() {
             override fun handleOnBackPressed() = goHome()
         })
         load(intent)
+        // The block can end while this screen is open (the parent unlocked, time ran out, the lock ended):
+        // then step aside on its own instead of staying until the user closes it.
+        lifecycleScope.launch {
+            repeatOnLifecycle(androidx.lifecycle.Lifecycle.State.STARTED) {
+                while (true) {
+                    delay(1_500)
+                    if (stillBlocked() == false) {
+                        android.widget.Toast.makeText(this@BlockActivity, getString(R.string.block_ended), android.widget.Toast.LENGTH_SHORT).show()
+                        finish()
+                        break
+                    }
+                }
+            }
+        }
         setContent {
             MikudTheme(theme = settings.theme, dynamic = settings.dynamicColor) {
                 data?.let { BlockScreen(it, attempts, settings, onClose = ::goHome, onManage = ::openApp) }
@@ -131,6 +148,18 @@ class BlockActivity : ComponentActivity() {
             val dayStart = LocalDate.now().atStartOfDay(ZoneId.systemDefault()).toInstant().toEpochMilli()
             attempts = events.attemptsSince(pkg, dayStart)
         }
+    }
+
+    /** Is the app behind this screen still blocked? null = can't tell (website / in-app content: those are re-checked when seen). */
+    private fun stillBlocked(): Boolean? {
+        val d = data ?: return null
+        if (d.kind != BlockAccessibilityService.KIND_APP) return null
+        val snap = rules.snapshot.value
+        if (!snap.loaded) return null
+        val st = rules.engineState(snap = snap)
+        var dec = rules.engine.evaluateApp(d.pkg, st)
+        if (dec.type == DecisionType.ALLOW) dec = rules.engine.evaluateUnsupportedBrowser(d.pkg, st)
+        return dec.type == DecisionType.BLOCK || dec.type == DecisionType.ENFORCEMENT_UNAVAILABLE
     }
 
     private fun goHome() {
