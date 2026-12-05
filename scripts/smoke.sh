@@ -181,6 +181,7 @@ if [ -n "$TARGET" ]; then
   RECENTS=failed; grep -q "Your parent locked the phone" smoke/11-recents-ui.txt && RECENTS=passed
   echo "RECENTS TEST: $RECENTS (top: $(adb shell dumpsys activity activities | grep -m1 -E 'topResumedActivity|mResumedActivity'))"
   # 12. The parent unlocks while the block screen is showing: it closes by itself.
+  adb shell am broadcast -n $PKG/com.avi.mikud.debug.DebugControlReceiver --ez clearQuick true >/dev/null 2>&1; sleep 2
   adb shell monkey -p $TARGET -c android.intent.category.LAUNCHER 1 >/dev/null 2>&1; sleep 5
   TOPB=$(adb shell dumpsys activity activities | grep -m1 -E 'topResumedActivity|mResumedActivity')
   adb shell am broadcast -n $PKG/com.avi.mikud.debug.DebugControlReceiver --ez parentLock false >/dev/null 2>&1; sleep 6
