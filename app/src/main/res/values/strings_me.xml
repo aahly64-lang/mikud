@@ -84,4 +84,10 @@
     <string name="pc_n_zone_in">📍 %1$s arrived at %2$s</string>
     <string name="pc_n_zone_out">🚶 %1$s left %2$s</string>
     <string name="pc_w_bg_loc">For places: on the child\'s phone, location must be allowed \"all the time\"</string>
+    <string name="block_ended">Open again ✓</string>
+    <string name="pc_still_blocked">Still closed because of: %1$s</string>
+    <string name="pc_still_shabbat">Shabbat / holiday</string>
+    <string name="pc_still_window">blocked hours</string>
+    <string name="pc_still_limit">today\'s time is used up</string>
+    <string name="pc_open_fully_hour">🔓 Open fully for an hour</string>
 </resources>

@@ -84,4 +84,10 @@
     <string name="pc_n_zone_in">📍 %1$s הגיע ל%2$s</string>
     <string name="pc_n_zone_out">🚶 %1$s יצא מ%2$s</string>
     <string name="pc_w_bg_loc">בשביל מקומות: בטלפון של הילד צריך לאשר מיקום \"כל הזמן\"</string>
+    <string name="block_ended">נפתח ✓</string>
+    <string name="pc_still_blocked">עדיין חסום בגלל: %1$s</string>
+    <string name="pc_still_shabbat">שבת / חג</string>
+    <string name="pc_still_window">שעות חסימה</string>
+    <string name="pc_still_limit">הזמן היומי נגמר</string>
+    <string name="pc_open_fully_hour">🔓 לפתוח לגמרי לשעה</string>
 </resources>

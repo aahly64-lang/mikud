@@ -180,7 +180,13 @@ if [ -n "$TARGET" ]; then
   shot 11-recents 1; ui 11-recents-ui
   RECENTS=failed; grep -q "Your parent locked the phone" smoke/11-recents-ui.txt && RECENTS=passed
   echo "RECENTS TEST: $RECENTS (top: $(adb shell dumpsys activity activities | grep -m1 -E 'topResumedActivity|mResumedActivity'))"
-  adb shell am broadcast -n $PKG/com.avi.mikud.debug.DebugControlReceiver --ez parentLock false >/dev/null 2>&1; sleep 2
+  # 12. The parent unlocks while the block screen is showing: it closes by itself.
+  adb shell monkey -p $TARGET -c android.intent.category.LAUNCHER 1 >/dev/null 2>&1; sleep 5
+  TOPB=$(adb shell dumpsys activity activities | grep -m1 -E 'topResumedActivity|mResumedActivity')
+  adb shell am broadcast -n $PKG/com.avi.mikud.debug.DebugControlReceiver --ez parentLock false >/dev/null 2>&1; sleep 6
+  TOPU=$(adb shell dumpsys activity activities | grep -m1 -E 'topResumedActivity|mResumedActivity')
+  UNLOCK=failed; echo "$TOPB" | grep -q BlockActivity && ! echo "$TOPU" | grep -q BlockActivity && UNLOCK=passed
+  echo "UNLOCK CLOSES BLOCK TEST: $UNLOCK ($TOPU)"
 fi
 echo "PARENT LOCK TEST: $PLOCK"
 echo "== a11y ==" ; cat smoke/a11y.txt
@@ -197,6 +203,7 @@ if [ "$RESULT" = failed ]; then echo "BLOCK TEST FAILED"; exit 1; fi
 if [ "$GUARD" = failed ]; then echo "GUARD TEST FAILED"; exit 1; fi
 if [ "$PTAB" = failed ]; then echo "PARENT TAB FAILED"; exit 1; fi
 if [ "$PLOCK" = failed ]; then echo "PARENT LOCK TEST FAILED"; exit 1; fi
+if [ "${UNLOCK:-skipped}" = failed ]; then echo "UNLOCK CLOSES BLOCK TEST FAILED"; exit 1; fi
 if [ "$METAB" = failed ]; then echo "ME TAB FAILED"; exit 1; fi
 if [ "$ZONES" = failed ]; then echo "PLACES TEST FAILED"; exit 1; fi
 if [ "${SELF:-skipped}" = failed ]; then echo "SELF LOCK TEST FAILED"; exit 1; fi
