@@ -131,6 +131,13 @@ if [ -n "$TARGET" ]; then
   adb shell monkey -p $TARGET -c android.intent.category.LAUNCHER 1 >/dev/null 2>&1; sleep 6
   shot 10-parent-lock 1; ui 10-parent-lock-ui
   PLOCK=failed; grep -q "Your parent locked the phone" smoke/10-parent-lock-ui.txt && PLOCK=passed
+  # 11. Back into the blocked app through Recents (the way a child gets around a block): blocked again.
+  adb shell input keyevent KEYCODE_HOME; sleep 2
+  adb shell input keyevent KEYCODE_APP_SWITCH; sleep 2
+  adb shell input keyevent KEYCODE_APP_SWITCH; sleep 7
+  shot 11-recents 1; ui 11-recents-ui
+  RECENTS=failed; grep -q "Your parent locked the phone" smoke/11-recents-ui.txt && RECENTS=passed
+  echo "RECENTS TEST: $RECENTS (top: $(adb shell dumpsys activity activities | grep -m1 -E 'topResumedActivity|mResumedActivity'))"
   adb shell am broadcast -n $PKG/com.avi.mikud.debug.DebugControlReceiver --ez parentLock false >/dev/null 2>&1; sleep 2
 fi
 echo "PARENT LOCK TEST: $PLOCK"
@@ -148,4 +155,5 @@ if [ "$RESULT" = failed ]; then echo "BLOCK TEST FAILED"; exit 1; fi
 if [ "$GUARD" = failed ]; then echo "GUARD TEST FAILED"; exit 1; fi
 if [ "$PTAB" = failed ]; then echo "PARENT TAB FAILED"; exit 1; fi
 if [ "$PLOCK" = failed ]; then echo "PARENT LOCK TEST FAILED"; exit 1; fi
+if [ "${RECENTS:-skipped}" = failed ]; then echo "RECENTS TEST FAILED"; exit 1; fi
 echo "no crashes"
