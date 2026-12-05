@@ -52,6 +52,8 @@ data class RulesSnapshot(
     val blockClockChange get() = (supervised && parentPolicy!!.blockClockChange) || selfPolicy.blockClockChange
 
     val supervised get() = settings.familyRole == "child" && parentPolicy != null
+    /** A child's phone in a family: its own local profiles / quick block / timer never block it. */
+    val childPhone get() = settings.familyRole == "child"
     /** The adult filter is on – by the user, or by the parent on a supervised phone. */
     val adultOn get() = settings.adultFilter || (supervised && parentPolicy?.adultFilter == true)
 }
@@ -119,9 +121,10 @@ class RuleStore @Inject constructor(
             now = now,
             calendar = cal,
             context = snap.context,
-            profiles = snap.profiles,
-            quickBlock = snap.quickBlock,
-            pomodoro = snap.pomodoro,
+            // On a child's phone only the parent's rules count: old local profiles / quick block / timer are ignored.
+            profiles = if (snap.childPhone) emptyList() else snap.profiles,
+            quickBlock = if (snap.childPhone) null else snap.quickBlock,
+            pomodoro = if (snap.childPhone) null else snap.pomodoro,
             strict = snap.strict,
             charging = device.isCharging(),
             protectedPackages = apps.protectedPackages,
