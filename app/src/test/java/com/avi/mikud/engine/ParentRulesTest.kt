@@ -157,4 +157,16 @@ class ParentRulesTest {
         assertEquals(DecisionType.BLOCK, engine.evaluateContent("com.google.android.youtube", ContentRule.YOUTUBE_SHORTS, s).type)
         assertEquals(DecisionType.ALLOW, engine.evaluateContent("com.instagram.android", ContentRule.INSTAGRAM_REELS, s).type)
     }
+
+    @Test fun blockedAppIsAlsoBlockedAsAWebsite() {
+        val now = at(2026, 12, 2, 12)
+        val blocked = st(ParentPolicy(blockedApps = setOf("com.google.android.youtube")), now)
+        assertEquals(DecisionType.BLOCK, engine.evaluateUrl("com.chrome", "https://m.youtube.com/watch?v=1", blocked).type)
+        assertEquals(DecisionType.BLOCK, engine.evaluateUrl("com.chrome", "youtu.be/abc", blocked).type)
+        assertEquals(DecisionType.ALLOW, engine.evaluateUrl("com.chrome", "https://example.com", blocked).type)
+        // Locked: YouTube in the browser is blocked too.
+        assertEquals(BlockReason.PARENT_LOCK, engine.evaluateUrl("com.chrome", "https://www.youtube.com", st(ParentPolicy(lockUntil = now + 60_000), now)).reason)
+        // Not blocked: the website works.
+        assertEquals(DecisionType.ALLOW, engine.evaluateUrl("com.chrome", "https://www.youtube.com", st(ParentPolicy(), now)).type)
+    }
 }

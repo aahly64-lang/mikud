@@ -68,11 +68,58 @@ class BlockAccessibilityService : AccessibilityService() {
     private val lastWarn = HashMap<String, Long>()
     private val activityCache = HashMap<String, Boolean>()
 
+    private var tickCount = 0
     private val tick = object : Runnable {
         override fun run() {
-            foreground?.let { pkg -> worker.post { evaluateApp(pkg, fromTick = true) } }
+            tickCount++
+            worker.post {
+                // Don't trust only the last event: coming back from Recents, a widget or another app often
+                // reports no activity class, so look at what is really on screen.
+                resolveForeground()
+                foreground?.let { pkg -> evaluateApp(pkg, fromTick = true) }
+                checkVisibleWindows()
+            }
             if (screenOn) main.postDelayed(this, TICK_MS)
         }
+    }
+
+    /** The app the user is looking at now, from the screen's windows (fallback: the last app Android resumed). */
+    private fun currentApp(): String? {
+        val ws = runCatching { windows }.getOrNull().orEmpty().filter { it.type == AccessibilityWindowInfo.TYPE_APPLICATION }
+        val w = ws.firstOrNull { it.isActive || it.isFocused } ?: ws.firstOrNull()
+        w?.let { runCatching { it.root }.getOrNull()?.packageName?.toString() }?.let { return it }
+        return lastResumedApp()
+    }
+
+    private fun lastResumedApp(): String? = runCatching {
+        val usm = getSystemService(USAGE_STATS_SERVICE) as android.app.usage.UsageStatsManager
+        val end = System.currentTimeMillis()
+        val ev = usm.queryEvents(end - 60_000, end)
+        val e = android.app.usage.UsageEvents.Event()
+        var last: String? = null
+        while (ev.hasNextEvent()) {
+            ev.getNextEvent(e)
+            if (e.eventType == android.app.usage.UsageEvents.Event.ACTIVITY_RESUMED) last = e.packageName
+        }
+        last
+    }.getOrNull()
+
+    /** Updates [foreground] from the screen and checks the app if it changed. Runs on the worker thread. */
+    private fun resolveForeground() {
+        val p = currentApp() ?: return
+        if (p == foreground) return
+        foreground = p
+        if (p == packageName) return
+        usage.invalidate()
+        evaluateApp(p, fromTick = false)
+    }
+
+    private var lastResolve = 0L
+    private fun maybeResolveForeground() {
+        val now = SystemClock.elapsedRealtime()
+        if (now - lastResolve < 300) return
+        lastResolve = now
+        worker.postDelayed({ resolveForeground() }, 150)
     }
 
     private val heartbeat = object : Runnable {
@@ -149,11 +196,15 @@ class BlockAccessibilityService : AccessibilityService() {
                     if (pkg == packageName) return
                     if (changed) usage.invalidate()
                     worker.post { evaluateApp(pkg, fromTick = false) }
-                }
+                } else maybeResolveForeground()
                 maybeCheckContent(pkg)
             }
-            AccessibilityEvent.TYPE_WINDOW_CONTENT_CHANGED -> { maybeCheckContent(pkg); maybeGuardEscape(pkg) }
-            AccessibilityEvent.TYPE_WINDOWS_CHANGED -> worker.post { checkVisibleWindows() }
+            AccessibilityEvent.TYPE_WINDOW_CONTENT_CHANGED -> {
+                // An app drawing on screen that isn't the one we think is in front: find out who really is.
+                if (pkg != foreground && pkg != packageName) maybeResolveForeground()
+                maybeCheckContent(pkg); maybeGuardEscape(pkg)
+            }
+            AccessibilityEvent.TYPE_WINDOWS_CHANGED -> { maybeResolveForeground(); worker.post { checkVisibleWindows() } }
         }
     }
 
@@ -382,7 +433,7 @@ class BlockAccessibilityService : AccessibilityService() {
         const val KIND_CONTENT = "CONTENT"
         const val KIND_PURCHASE = "PURCHASE"
         const val ACTION_REEVALUATE = "com.avi.mikud.REEVALUATE"
-        private const val TICK_MS = 20_000L
+        private const val TICK_MS = 4_000L
         private const val CONTENT_THROTTLE_MS = 700L
 
         @Volatile var instance: BlockAccessibilityService? = null

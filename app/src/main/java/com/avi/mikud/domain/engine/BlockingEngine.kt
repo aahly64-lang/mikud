@@ -106,6 +106,22 @@ class BlockingEngine {
     companion object {
         val PARENT_REASONS = setOf(BlockReason.PARENT_LOCK, BlockReason.PARENT_SCHEDULE, BlockReason.PARENT_LIMIT,
             BlockReason.PARENT_APP, BlockReason.PARENT_NEW_APP, BlockReason.SHABBAT)
+
+        /** Apps that are also used as websites. */
+        val APP_SITES = mapOf(
+            "com.google.android.youtube" to listOf("youtube.com", "youtu.be", "youtube-nocookie.com"),
+            "com.google.android.apps.youtube.music" to listOf("music.youtube.com"),
+            "com.zhiliaoapp.musically" to listOf("tiktok.com"),
+            "com.ss.android.ugc.trill" to listOf("tiktok.com"),
+            "com.instagram.android" to listOf("instagram.com"),
+            "com.facebook.katana" to listOf("facebook.com", "fb.com"),
+            "com.snapchat.android" to listOf("snapchat.com"),
+            "com.twitter.android" to listOf("twitter.com", "x.com"),
+            "com.reddit.frontpage" to listOf("reddit.com"),
+            "com.netflix.mediaclient" to listOf("netflix.com"),
+            "tv.twitch.android.app" to listOf("twitch.tv"),
+            "com.roblox.client" to listOf("roblox.com"),
+        )
     }
 
     // ---------------------------------------------------------------- apps
@@ -183,6 +199,13 @@ class BlockingEngine {
         st.adultFilter?.hit(url)?.let { matches += Match(BlockReason.ADULT_CONTENT, null, null, null, it) }
         st.parent?.policy?.blockedSites?.takeIf { it.isNotEmpty() }?.let { sites ->
             WebRules.firstMatch(sites, url)?.let { matches += Match(BlockReason.PARENT_APP, null, null, null, it) }
+        }
+        // A blocked app stays blocked when opened as a website (youtube.com in the browser instead of the YouTube app).
+        APP_SITES.forEach { (pkg, sites) ->
+            if (WebRules.firstMatch(sites, url) != null) {
+                val d = evaluateApp(pkg, st)
+                if (d.type == DecisionType.BLOCK) matches += d.matches.ifEmpty { listOf(Match(d.reason, d.profileId, d.profileName, d.until)) }
+            }
         }
         if (matches.isEmpty()) return Decision.ALLOW
         return blockDecision(matches, st)
