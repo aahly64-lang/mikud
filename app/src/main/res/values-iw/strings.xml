@@ -273,7 +273,7 @@
     <string name="fam_title">מצב הורה</string>
     <string name="fam_unlock">פתח הגדרות</string>
     <string name="fam_unlock_body">סיסמת הגיבוי פותחת את ההגדרות של מיקוד בטלפון הזה ל-15 דקות.</string>
-    <string name="fam_unlocked_until">🔓 ההגדרות פתוחות עד %1$s</string>
+    <string name="fam_unlocked_until">🔓 הטלפון פתוח לגמרי עד %1$s – שום דבר לא חוסם</string>
     <string name="fam_waiting">מחכים לתשובה של ההורה…</string>
     <string name="fam_your_name">השם שלך</string>
     <string name="fmt_dh">%1$d ימ׳ %2$d שע׳</string>

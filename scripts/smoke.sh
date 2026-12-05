@@ -198,6 +198,37 @@ if [ -n "$TARGET" ]; then
   echo "CHILD IGNORES LOCAL RULES TEST: $CHILDLOCAL ($TOPC)"
   adb shell am broadcast -n $PKG/com.avi.mikud.debug.DebugControlReceiver --ez clearQuick true >/dev/null 2>&1
   adb shell am broadcast -n $PKG/com.avi.mikud.debug.DebugControlReceiver --ez parentLock false >/dev/null 2>&1; sleep 2
+  # 14. "Open" means open: every parent rule on (app blocked, all day, Shabbat, browsers, limit...), then
+  #     (a) the parent presses "open", (b) the family password on the phone, (c) the password beats my own lock too.
+  #     Nothing may block. Three rounds.
+  D="adb shell am broadcast -n $PKG/com.avi.mikud.debug.DebugControlReceiver"
+  top() { adb shell dumpsys activity activities | grep -m1 -E 'topResumedActivity|mResumedActivity'; }
+  launch() { adb shell monkey -p $TARGET -c android.intent.category.LAUNCHER 1 >/dev/null 2>&1; sleep 6; }
+  isBlocked() { top | grep -q BlockActivity; }
+  isOpenApp() { T=$(top); ! echo "$T" | grep -q BlockActivity && echo "$T" | grep -q "$TARGET"; }
+  OPENALL=passed
+  for round in 1 2 3; do
+    adb shell input keyevent KEYCODE_HOME; sleep 1
+    $D --ez parentAll false --es target $TARGET >/dev/null 2>&1; sleep 3
+    launch; if isBlocked; then echo "round $round: all rules block: ok"; else echo "round $round: all rules did NOT block ($(top))"; OPENALL=failed; fi
+    $D --ez parentAll true --es target $TARGET >/dev/null 2>&1; sleep 6
+    if isOpenApp; then echo "round $round: parent open closed the block screen: ok"; else echo "round $round: parent open FAILED ($(top))"; OPENALL=failed; fi
+    adb shell input keyevent KEYCODE_HOME; sleep 1; launch
+    if isOpenApp; then echo "round $round: parent open, app opens: ok"; else echo "round $round: parent open, app FAILED ($(top))"; OPENALL=failed; fi
+    adb shell input keyevent KEYCODE_HOME; sleep 1
+    $D --ez parentAll false --es target $TARGET >/dev/null 2>&1; sleep 3
+    launch; isBlocked || { echo "round $round: closed again did NOT block ($(top))"; OPENALL=failed; }
+    $D --ez password true >/dev/null 2>&1; sleep 6
+    if isOpenApp; then echo "round $round: password closed the block screen: ok"; else echo "round $round: password FAILED ($(top))"; OPENALL=failed; fi
+    adb shell input keyevent KEYCODE_HOME; sleep 1
+    $D --ez selfLock true >/dev/null 2>&1; sleep 2; launch
+    if isOpenApp; then echo "round $round: password beats parent rules + my own lock: ok"; else echo "round $round: password + self lock FAILED ($(top))"; OPENALL=failed; fi
+    adb shell input keyevent KEYCODE_HOME; sleep 1
+    $D --ez password false >/dev/null 2>&1; sleep 2
+    $D --ez selfLock false >/dev/null 2>&1; sleep 2
+  done
+  $D --ez parentLock false >/dev/null 2>&1; sleep 2
+  echo "OPEN ALL TEST: $OPENALL"
 fi
 echo "PARENT LOCK TEST: $PLOCK"
 echo "== a11y ==" ; cat smoke/a11y.txt
@@ -216,6 +247,7 @@ if [ "$PTAB" = failed ]; then echo "PARENT TAB FAILED"; exit 1; fi
 if [ "$PLOCK" = failed ]; then echo "PARENT LOCK TEST FAILED"; exit 1; fi
 if [ "${UNLOCK:-skipped}" = failed ]; then echo "UNLOCK CLOSES BLOCK TEST FAILED"; exit 1; fi
 if [ "${CHILDLOCAL:-skipped}" = failed ]; then echo "CHILD IGNORES LOCAL RULES TEST FAILED"; exit 1; fi
+if [ "${OPENALL:-skipped}" = failed ]; then echo "OPEN ALL TEST FAILED"; exit 1; fi
 if [ "$METAB" = failed ]; then echo "ME TAB FAILED"; exit 1; fi
 if [ "$ZONES" = failed ]; then echo "PLACES TEST FAILED"; exit 1; fi
 if [ "${SELF:-skipped}" = failed ]; then echo "SELF LOCK TEST FAILED"; exit 1; fi

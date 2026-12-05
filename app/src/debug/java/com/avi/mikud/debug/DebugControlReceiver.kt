@@ -53,6 +53,36 @@ class DebugControlReceiver : BroadcastReceiver() {
             }
             return
         }
+        if (intent.hasExtra("parentAll")) {
+            // A child's phone with every parent rule on (target app blocked, all day blocked, browsers, Shabbat...);
+            // parentAll=true also presses "open" (nothing may block), false leaves it blocking.
+            val open = intent.getBooleanExtra("parentAll", false)
+            val target = intent.getStringExtra("target").orEmpty()
+            val pending = goAsync()
+            CoroutineScope(Dispatchers.IO).launch {
+                store.updateSettings { it.copy(familyRole = "child") }
+                store.setParentPolicy(com.avi.mikud.domain.model.ParentPolicy(version = System.currentTimeMillis(),
+                    freeUntil = if (open) com.avi.mikud.domain.model.ParentPolicy.FOREVER else 0,
+                    windows = listOf(com.avi.mikud.domain.model.TimeWindow(startMin = 0, endMin = 23 * 60 + 59)),
+                    dailyLimitMin = 1, shabbat = true, blockedApps = setOf(target), blockBrowsers = true,
+                    blockedCategories = setOf("VIDEO", "GAMES", "SOCIAL"), purchaseProtection = true, blockShorts = true,
+                    blockClockChange = true, newAppsSince = 1))
+                Log.i("MikudSmoke", "parent all rules, open=$open")
+                pending.finish()
+            }
+            return
+        }
+        if (intent.hasExtra("password")) {
+            // Like typing the family password on this phone: fully open for an hour (false = close again).
+            val on = intent.getBooleanExtra("password", false)
+            val pending = goAsync()
+            CoroutineScope(Dispatchers.IO).launch {
+                store.updateSettings { it.copy(protectionUnlockedUntil = if (on) System.currentTimeMillis() + 3_600_000L else 0) }
+                Log.i("MikudSmoke", "password: $on")
+                pending.finish()
+            }
+            return
+        }
         if (intent.hasExtra("parentLock")) {
             // Acts like a supervised child's phone whose parent pressed "lock now" (or clears it again).
             // "childFree": a supervised child's phone whose parent set nothing (no lock).

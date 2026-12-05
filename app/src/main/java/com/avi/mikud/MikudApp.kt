@@ -19,6 +19,7 @@ class MikudApp : Application(), Configuration.Provider {
     @Inject lateinit var scheduler: Scheduler
     @Inject lateinit var apps: AppsRepository
     @Inject lateinit var clock: ClockGuard
+    @Inject lateinit var profiles: com.avi.mikud.data.repo.ProfileRepository
 
     private val appScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
 
@@ -28,6 +29,8 @@ class MikudApp : Application(), Configuration.Provider {
     override fun onCreate() {
         super.onCreate()
         appScope.launch {
+            // Profiles were removed from the app (1.6): old ones are deleted so nothing hidden can block.
+            runCatching { profiles.replaceAll(emptyList()) }
             apps.refresh()
             clock.anchor()
             scheduler.ensurePeriodicWork()

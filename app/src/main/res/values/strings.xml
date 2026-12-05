@@ -273,7 +273,7 @@
     <string name="fam_title">Parent mode</string>
     <string name="fam_unlock">Open settings</string>
     <string name="fam_unlock_body">The backup password opens Mikud\'s settings on this phone for 15 minutes.</string>
-    <string name="fam_unlocked_until">🔓 Settings are open until %1$s</string>
+    <string name="fam_unlocked_until">🔓 The phone is fully open until %1$s – nothing blocks</string>
     <string name="fam_waiting">Waiting for the parent\'s answer…</string>
     <string name="fam_your_name">Your name</string>
     <string name="fmt_dh">%1$dd %2$dh</string>

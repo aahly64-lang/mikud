@@ -58,6 +58,11 @@ data class EngineState(
     val parent: ParentState? = null,
     /** The user's own rules ("אני" tab), same shape as the parent's. */
     val self: ParentState? = null,
+    /**
+     * The phone is fully open (parent pressed "open", approved free time, or the family / trusted password was entered):
+     * NOTHING blocks – no rule of the parent, of the user, Shabbat, limits, sites, filters or purchases.
+     */
+    val open: Boolean = false,
 )
 
 data class AdultFilter(
@@ -97,12 +102,9 @@ data class AdultFilter(
     }
 }
 
-/**
- * Free time approved by a parent: profiles, quick block and focus don't block until [until].
- * The adult filter and purchase protection stay on – they are the parent's baseline, not a "block".
- */
+/** Until [until] the phone is fully open: nothing at all blocks (see [EngineState.open]). */
 fun EngineState.withFamilyRelease(until: Long): EngineState =
-    if (now < until) copy(profiles = emptyList(), quickBlock = null, pomodoro = null) else this
+    if (now < until) copy(open = true, profiles = emptyList(), quickBlock = null, pomodoro = null) else this
 
 class BlockingEngine {
     companion object {
@@ -136,9 +138,17 @@ class BlockingEngine {
         )
     }
 
+    /**
+     * The phone is fully open: nothing blocks at all. Set by the parent's "open" / free time / an approved request,
+     * or by the family / trusted password on this phone ([EngineState.open]).
+     */
+    fun isOpen(st: EngineState): Boolean =
+        st.open || st.parent?.let { p -> st.now >= p.policy.lockUntil && (st.now < p.policy.freeUntil || st.now < p.requestFreeUntil) } == true
+
     // ---------------------------------------------------------------- apps
 
     fun evaluateApp(pkg: String, st: EngineState): Decision {
+        if (isOpen(st)) return Decision.ALLOW
         if (pkg in st.protectedPackages) return Decision.ALLOW
         val essential = pkg in st.essentialApps
         val matches = mutableListOf<Match>()
@@ -198,6 +208,7 @@ class BlockingEngine {
     // ---------------------------------------------------------------- websites
 
     fun evaluateUrl(browserPkg: String, rawUrl: String, st: EngineState): Decision {
+        if (isOpen(st)) return Decision.ALLOW
         if (browserPkg in st.essentialApps) return Decision.ALLOW
         val url = WebRules.parse(rawUrl) ?: return Decision.ALLOW
         val matches = mutableListOf<Match>()
@@ -232,6 +243,7 @@ class BlockingEngine {
 
     /** Browsers without address-bar support are blocked while any website rule is active, if the profile asks for it. */
     fun evaluateUnsupportedBrowser(pkg: String, st: EngineState): Decision {
+        if (isOpen(st)) return Decision.ALLOW
         if (pkg !in st.allBrowsers || pkg in st.supportedBrowsers || pkg in st.essentialApps || pkg in st.protectedPackages) return Decision.ALLOW
         val matches = st.profiles.filter { it.enabled && it.pausedUntil <= st.now && it.blockUnsupportedBrowsers && it.websites.isNotEmpty() }
             .mapNotNull { p -> profileStatus(p, null, st).match?.copy(reason = BlockReason.UNSUPPORTED_BROWSER) }
@@ -245,6 +257,7 @@ class BlockingEngine {
 
     /** The Google Play purchase window is closed while purchase protection is on. */
     fun evaluatePurchase(st: EngineState): Decision {
+        if (isOpen(st)) return Decision.ALLOW
         if (!st.purchaseProtection) return Decision.ALLOW
         val type = if (st.enforcementAvailable) DecisionType.BLOCK else DecisionType.ENFORCEMENT_UNAVAILABLE
         return Decision(type, BlockReason.PURCHASE, nextAction = NextAction.NONE, matches = listOf(Match(BlockReason.PURCHASE, null, null, null)))
@@ -253,6 +266,7 @@ class BlockingEngine {
     // ---------------------------------------------------------------- in-app content
 
     fun evaluateContent(pkg: String, rule: ContentRule, st: EngineState): Decision {
+        if (isOpen(st)) return Decision.ALLOW
         val matches = st.profiles.filter { it.enabled && it.pausedUntil <= st.now && rule in it.contentRules }
             .mapNotNull { p -> profileStatus(p, null, st).match?.copy(reason = BlockReason.CONTENT_RULE, detail = rule.name) }
             .toMutableList()

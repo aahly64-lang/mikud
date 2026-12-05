@@ -301,7 +301,13 @@ class FamilyRepository @Inject constructor(
         return null
     }
 
-    private suspend fun unlockSettings() = store.updateSettings { it.copy(protectionUnlockedUntil = System.currentTimeMillis() + 15 * 60_000L) }
+    /** The parent's password / code on this phone: the phone is fully open (nothing blocks) for an hour. */
+    private suspend fun unlockSettings() = store.updateSettings { it.copy(protectionUnlockedUntil = System.currentTimeMillis() + OPEN_MS) }
+
+    /** Closes the phone again before the hour is over. */
+    suspend fun closeNow() = store.updateSettings { it.copy(protectionUnlockedUntil = 0) }
+
+    companion object { const val OPEN_MS = 60 * 60_000L }
 
     private fun pAuth(p: ParentLink) = arrayOf<Pair<String, Any?>>("familyId" to p.familyId, "parentKey" to p.parentKey)
     private fun cAuth(c: ChildLink) = arrayOf<Pair<String, Any?>>("familyId" to c.familyId, "deviceId" to c.deviceId, "deviceKey" to c.deviceKey)
