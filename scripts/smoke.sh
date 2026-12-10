@@ -229,6 +229,42 @@ if [ -n "$TARGET" ]; then
   done
   $D --ez parentLock false >/dev/null 2>&1; sleep 2
   echo "OPEN ALL TEST: $OPENALL"
+  # 15. The real path, through the live family server (what failed on Avi's son's phone): the parent locks,
+  #     the block screen shows, the parent presses "release everything" -> the block screen must close by itself
+  #     within 30 s, and the parent's screen must get "✓ the phone is fully open". Two rounds.
+  $D --ez password false >/dev/null 2>&1; $D --ez parentLock false >/dev/null 2>&1; sleep 2
+  $D --es remote setup >/dev/null 2>&1
+  for i in $(seq 1 20); do adb logcat -d -s MikudSmoke | grep -q "remote setup:" && break; sleep 2; done
+  adb logcat -d -s MikudSmoke | grep "remote setup:"
+  REMOTE=failed
+  if adb logcat -d -s MikudSmoke | grep -q "remote setup: ok=true"; then
+    REMOTE=passed
+    for round in 1 2; do
+      adb shell input keyevent KEYCODE_HOME; sleep 1
+      $D --es remote lock >/dev/null 2>&1
+      LOCKED=no
+      for i in $(seq 1 12); do launch; if isBlocked; then LOCKED=yes; break; fi; adb shell input keyevent KEYCODE_HOME; sleep 2; done
+      echo "remote round $round: lock arrived: $LOCKED"
+      [ "$LOCKED" = yes ] || { REMOTE=failed; continue; }
+      T0=$(date +%s)
+      $D --es remote release >/dev/null 2>&1
+      OPENED=no
+      for i in $(seq 1 45); do sleep 1; if isOpenApp; then OPENED=yes; break; fi; done
+      SECS=$(( $(date +%s) - T0 ))
+      echo "remote round $round: release closed the block screen: $OPENED after ${SECS}s"
+      [ "$OPENED" = yes ] && [ $SECS -le 30 ] || REMOTE=failed
+      ACK=no
+      for i in $(seq 1 10); do
+        $D --es remote status --es tag r$round-$i >/dev/null 2>&1; sleep 3
+        if adb logcat -d -s MikudSmoke | grep -q "remote ack r$round-$i: true"; then ACK=yes; break; fi
+      done
+      adb logcat -d -s MikudSmoke | grep "remote ack r$round" | tail -1
+      echo "remote round $round: parent saw the phone is fully open: $ACK"
+      [ "$ACK" = yes ] || REMOTE=failed
+    done
+  fi
+  $D --es remote cleanup >/dev/null 2>&1; sleep 3
+  echo "REMOTE RELEASE TEST: $REMOTE"
 fi
 echo "PARENT LOCK TEST: $PLOCK"
 echo "== a11y ==" ; cat smoke/a11y.txt
@@ -248,6 +284,7 @@ if [ "$PLOCK" = failed ]; then echo "PARENT LOCK TEST FAILED"; exit 1; fi
 if [ "${UNLOCK:-skipped}" = failed ]; then echo "UNLOCK CLOSES BLOCK TEST FAILED"; exit 1; fi
 if [ "${CHILDLOCAL:-skipped}" = failed ]; then echo "CHILD IGNORES LOCAL RULES TEST FAILED"; exit 1; fi
 if [ "${OPENALL:-skipped}" = failed ]; then echo "OPEN ALL TEST FAILED"; exit 1; fi
+if [ "${REMOTE:-skipped}" = failed ]; then echo "REMOTE RELEASE TEST FAILED"; exit 1; fi
 if [ "$METAB" = failed ]; then echo "ME TAB FAILED"; exit 1; fi
 if [ "$ZONES" = failed ]; then echo "PLACES TEST FAILED"; exit 1; fi
 if [ "${SELF:-skipped}" = failed ]; then echo "SELF LOCK TEST FAILED"; exit 1; fi

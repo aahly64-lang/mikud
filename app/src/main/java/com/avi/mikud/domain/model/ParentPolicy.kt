@@ -65,6 +65,12 @@ data class ParentPolicy(
     val shareLocation: Boolean = false,
     /** Places: tell the parent when the child arrives / leaves. */
     val zones: List<Zone> = emptyList(),
+    /**
+     * "Release everything" (the parent's big button): nothing at all is limited on the child's phone – no block, no limit,
+     * no filter, no network filter, no clock guard, and not even the guard that keeps Mikud's own settings closed –
+     * until the parent chooses "normal" or "lock" again.
+     */
+    val releaseAll: Boolean = false,
 ) {
     companion object { const val FOREVER = Long.MAX_VALUE / 2 }
 }
