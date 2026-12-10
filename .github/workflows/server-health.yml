@@ -1,0 +1,14 @@
+name: Family server health
+on:
+  push:
+    branches: [claude/project-thread-8or45y]
+    paths: ['.github/workflows/server-health.yml', 'scripts/server-health.mjs']
+  workflow_dispatch:
+jobs:
+  health:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 20 }
+      - run: node scripts/server-health.mjs
