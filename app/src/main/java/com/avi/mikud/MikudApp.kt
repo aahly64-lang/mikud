@@ -20,6 +20,7 @@ class MikudApp : Application(), Configuration.Provider {
     @Inject lateinit var apps: AppsRepository
     @Inject lateinit var clock: ClockGuard
     @Inject lateinit var profiles: com.avi.mikud.data.repo.ProfileRepository
+    @Inject lateinit var parentControl: com.avi.mikud.enforcement.ParentControl
 
     private val appScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
 
@@ -28,6 +29,8 @@ class MikudApp : Application(), Configuration.Provider {
 
     override fun onCreate() {
         super.onCreate()
+        // A child's phone keeps checking for the parent's rules as long as Mikud runs (not only via the accessibility service).
+        parentControl.startLoop()
         appScope.launch {
             // Profiles were removed from the app (1.6): old ones are deleted so nothing hidden can block.
             runCatching { profiles.replaceAll(emptyList()) }

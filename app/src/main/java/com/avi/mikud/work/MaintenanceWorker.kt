@@ -59,6 +59,7 @@ class MaintenanceWorker @AssistedInject constructor(
             val a11y = perms.accessibility()
             if (!a11y && store.getString("fam_a11y_off") == null) { parentControl.report("a11y_off"); store.putString("fam_a11y_off", "1") }
             if (a11y) store.putString("fam_a11y_off", null)
+            parentControl.startLoop()
             parentControl.sync()
         }
         if (snap.settings.familyRole == "parent") runCatching { parentAlerts.check() }

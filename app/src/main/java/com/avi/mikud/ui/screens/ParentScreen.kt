@@ -79,6 +79,7 @@ import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.withLock
 import java.time.LocalDate
 import java.time.LocalTime
 import java.time.ZoneId
@@ -102,12 +103,19 @@ class ParentViewModel @Inject constructor(
     /** The child whose settings screen is open (null = the list of children). */
     val open = MutableStateFlow<String?>(null)
 
+    /** Saves and refreshes never overlap, and a refresh that started before a save can't bring back the old rules. */
+    private val serverLock = kotlinx.coroutines.sync.Mutex()
+    @Volatile private var saves = 0
+    /** When the parent last pressed "release everything", per child (to show "on its way…" / "not there yet"). */
+    val releaseSent = MutableStateFlow<Map<String, Long>>(emptyMap())
+
     fun refresh() = viewModelScope.launch {
         isParent.value = family.parent() != null
         if (isParent.value != true) return@launch
-        val o = family.overview()
+        val gen = saves
+        val o = serverLock.withLock { family.overview() }
         offline.value = o == null
-        if (o != null) {
+        if (o != null && gen == saves) {
             overview.value = o
             alerts.scheduleFastPoll(o.children.any { it.policy?.zones?.isNotEmpty() == true })
             if (selected.value == null || o.children.none { it.id == selected.value }) selected.value = o.children.firstOrNull()?.id
@@ -121,14 +129,25 @@ class ParentViewModel @Inject constructor(
     /** Saves new rules for a child. The screen shows them at once; the child's phone gets them within a minute. */
     fun save(child: ChildInfo, f: (ParentPolicy) -> ParentPolicy) = viewModelScope.launch {
         selected.value = child.id
-        val cur = child.policy ?: ParentPolicy()
-        val next = f(cur)
-        overview.value = overview.value?.let { o -> o.copy(children = o.children.map { if (it.id == child.id) it.copy(policy = next) else it }) }
+        saves++
         busy.value = true
-        val err = runCatching { family.setPolicy(child.id, next) }.getOrElse { "offline" }
+        val err = serverLock.withLock {
+            // Always change the newest rules on screen (never an old copy), so one change can't undo another.
+            val cur = overview.value?.children?.firstOrNull { it.id == child.id }?.policy ?: child.policy ?: ParentPolicy()
+            val next = f(cur)
+            overview.value = overview.value?.let { o -> o.copy(children = o.children.map { if (it.id == child.id) it.copy(policy = next) else it }) }
+            saves++
+            runCatching { family.setPolicy(child.id, next) }.getOrElse { "offline" }
+        }
         busy.value = false
         message.value = err ?: "saved"
         refresh()
+    }
+
+    /** The big button: everything on the child's phone is released, at once, until the parent chooses otherwise. */
+    fun releaseAll(child: ChildInfo) {
+        releaseSent.value = releaseSent.value + (child.id to System.currentTimeMillis())
+        save(child) { it.copy(releaseAll = true, freeUntil = ParentPolicy.FOREVER, lockUntil = 0) }
     }
 
     fun decide(id: String, approve: Boolean) = viewModelScope.launch {
@@ -196,8 +215,13 @@ fun ParentScreen(go: (String) -> Unit, vm: ParentViewModel = hiltViewModel()) {
         while (visible) {
             vm.refresh()
             // Waiting for a change to reach a child's phone: look again soon.
-            val waiting = vm.overview.value?.children?.any { !arrived(it) } == true
-            delay(if (waiting) 5_000 else 20_000)
+            val kids = vm.overview.value?.children.orEmpty()
+            // Right after "release everything": look every 3 s for the phone's "✓ open" (for 2 minutes, then calmer).
+            val sentAt = vm.releaseSent.value
+            val releasing = kids.any { k -> k.policy?.releaseAll == true && !releaseConfirmed(k) &&
+                System.currentTimeMillis() - (sentAt[k.id] ?: k.policy.version) < 120_000L }
+            val waiting = kids.any { !arrived(it) }
+            delay(if (releasing) 3_000 else if (waiting) 5_000 else 20_000)
         }
     }
     LaunchedEffect(msg) {
@@ -258,6 +282,7 @@ private fun ParentContent(o: ParentOverview, vm: ParentViewModel, go: (String) -
     o.children.forEach { child ->
         val asks = o.requests.count { it.childName == child.name || o.children.size == 1 }
         StatusCard(child, child.policy ?: ParentPolicy(), now, asks = asks, onClick = { vm.open.value = child.id })
+        ReleaseAll(child, child.policy ?: ParentPolicy(), vm, now)
     }
     SectionCard(title = stringResource(R.string.pc_family_settings)) {
         Text(stringResource(R.string.pc_family_settings_body), style = MaterialTheme.typography.bodyMedium)
@@ -268,7 +293,7 @@ private fun ParentContent(o: ParentOverview, vm: ParentViewModel, go: (String) -
 
 /** Lock now: also ends free time, including free time the parent approved from a request. */
 private fun lockPolicy(p: ParentPolicy, until: Long): ParentPolicy =
-    p.copy(lockUntil = until, freeUntil = 0, cancelRequestFree = System.currentTimeMillis())
+    p.copy(lockUntil = until, freeUntil = 0, releaseAll = false, cancelRequestFree = System.currentTimeMillis())
 
 @Composable
 private fun Requests(o: ParentOverview, child: ChildInfo, vm: ParentViewModel) {
@@ -298,6 +323,7 @@ private fun ChildSettings(o: ParentOverview, child: ChildInfo, vm: ParentViewMod
         labels = all[child.id].orEmpty().toMap() + pend.associate { it[0] to it[1] },
         pickTitle = stringResource(R.string.pc_pick_app, child.name), pend = pend)
     StatusCard(child, p, now)
+    ReleaseAll(child, p, vm, now)
     Requests(o, child, vm)
     QuickActions(child, p, vm, now)
     TimesCard(ed)
@@ -331,6 +357,7 @@ private fun StatusCard(child: ChildInfo, p: ParentPolicy, now: Long, asks: Int =
             Text(if (seen == null) stringResource(R.string.pc_never_seen) else agoText(ctx, seen, now), style = MaterialTheme.typography.bodySmall)
             val state = when {
                 now < p.lockUntil -> stringResource(R.string.pc_state_lock) + (if (p.lockUntil < ParentPolicy.FOREVER) " · " + stringResource(R.string.pc_until, formatTime(p.lockUntil)) else "")
+                p.releaseAll -> stringResource(R.string.pc_state_released)
                 now < p.freeUntil -> if (p.freeUntil >= ParentPolicy.FOREVER) stringResource(R.string.pc_state_open)
                     else stringResource(R.string.pc_state_free) + " · " + stringResource(R.string.pc_until, formatTime(p.freeUntil))
                 r?.st == "free" -> stringResource(R.string.pc_state_free)
@@ -392,11 +419,9 @@ private fun QuickActions(child: ChildInfo, p: ParentPolicy, vm: ParentViewModel,
             if (selected) Button(onClick, m, colors = ButtonDefaults.buttonColors(containerColor = color)) { Text("✓  $text", style = MaterialTheme.typography.titleMedium) }
             else OutlinedButton(onClick, m) { Text(text, style = MaterialTheme.typography.titleMedium) }
         }
-        choice(open, stringResource(R.string.pc_mode_open), androidx.compose.ui.graphics.Color(0xFF2E7D32)) {
-            vm.save(child) { it.copy(freeUntil = ParentPolicy.FOREVER, lockUntil = 0) }
-        }
+        choice(open, stringResource(R.string.pc_mode_open), androidx.compose.ui.graphics.Color(0xFF2E7D32)) { vm.releaseAll(child) }
         choice(normal, stringResource(R.string.pc_mode_normal), MaterialTheme.colorScheme.primary) {
-            vm.save(child) { it.copy(freeUntil = 0, lockUntil = 0, cancelRequestFree = System.currentTimeMillis()) }
+            vm.save(child) { it.copy(freeUntil = 0, lockUntil = 0, releaseAll = false, cancelRequestFree = System.currentTimeMillis()) }
         }
         choice(locked, stringResource(R.string.pc_mode_lock), MaterialTheme.colorScheme.error) {
             vm.save(child) { lockPolicy(it, ParentPolicy.FOREVER) }
@@ -434,6 +459,58 @@ internal fun arrived(c: ChildInfo): Boolean {
     val v = c.policy?.version ?: return true
     val r = c.report ?: return true
     return r.pv == 0L && r.ver.isNotBlank() && olderThan(r.ver, 1, 4) || r.pv >= v
+}
+
+/** "Release everything" reached the child's phone and the phone says nothing limits it now. */
+internal fun releaseConfirmed(c: ChildInfo): Boolean {
+    val p = c.policy ?: return false
+    val r = c.report ?: return false
+    if (!p.releaseAll || r.pv < p.version) return false
+    return r.op || (r.ver.isNotBlank() && olderThan(r.ver, 1, 7))
+}
+
+/** The big "release everything" button, and once pressed: is it on its way, did it arrive, or is the phone not reachable. */
+@Composable
+private fun ReleaseAll(child: ChildInfo, p: ParentPolicy, vm: ParentViewModel, now: Long) {
+    val ctx = LocalContext.current
+    val sent by vm.releaseSent.collectAsStateWithLifecycle()
+    val green = androidx.compose.ui.graphics.Color(0xFF2E7D32)
+    val released = p.releaseAll && now >= p.lockUntil
+    if (!released) {
+        Column {
+            Button({ vm.releaseAll(child) }, Modifier.fillMaxWidth().height(72.dp),
+                colors = ButtonDefaults.buttonColors(containerColor = green, contentColor = androidx.compose.ui.graphics.Color.White)) {
+                Text(stringResource(R.string.ra_button, child.name), style = MaterialTheme.typography.titleLarge)
+            }
+            Text(stringResource(R.string.ra_button_sub), style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(top = 4.dp))
+        }
+        return
+    }
+    val r = child.report
+    val ok = releaseConfirmed(child)
+    // When it was sent: the button press on this phone, else when the server saved it.
+    val at = sent[child.id] ?: p.version
+    val late = !ok && now - at > 45_000L
+    Card(Modifier.fillMaxWidth(), colors = CardDefaults.cardColors(containerColor = when {
+        ok -> androidx.compose.ui.graphics.Color(0xFFDDF3E0)
+        late -> MaterialTheme.colorScheme.errorContainer
+        else -> MaterialTheme.colorScheme.secondaryContainer
+    })) {
+        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            Text(when {
+                ok && r != null && !r.op -> stringResource(R.string.ra_done_old, child.name)
+                ok -> stringResource(R.string.ra_done, child.name)
+                late -> stringResource(R.string.ra_late, child.name, child.seen?.let { agoText(ctx, it, now) } ?: stringResource(R.string.pc_never_seen))
+                else -> stringResource(R.string.ra_sending, child.name)
+            }, style = MaterialTheme.typography.titleMedium)
+            if (!ok && !late) androidx.compose.material3.LinearProgressIndicator(Modifier.fillMaxWidth())
+            if (r != null && r.ver.isNotBlank() && olderThan(r.ver, 1, 7)) Text(stringResource(R.string.ra_old_app, child.name, r.ver), style = MaterialTheme.typography.bodySmall)
+            TextButton({ vm.save(child) { it.copy(freeUntil = 0, lockUntil = 0, releaseAll = false, cancelRequestFree = System.currentTimeMillis()) } }) {
+                Text(stringResource(R.string.ra_back_normal))
+            }
+        }
+    }
 }
 
 @Composable
