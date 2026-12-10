@@ -73,7 +73,7 @@ class ParentControl @Inject constructor(
                     val now = android.os.SystemClock.elapsedRealtime()
                     val gap = when {
                         fastWanted.get() > 0 || family.hasOpenRequest() -> 4_000L
-                        failed -> 5_000L
+                        failed && screenOn() -> 5_000L
                         screenOn() -> 10_000L
                         else -> 3 * 60_000L
                     }

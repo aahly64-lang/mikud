@@ -216,7 +216,10 @@ fun ParentScreen(go: (String) -> Unit, vm: ParentViewModel = hiltViewModel()) {
             vm.refresh()
             // Waiting for a change to reach a child's phone: look again soon.
             val kids = vm.overview.value?.children.orEmpty()
-            val releasing = kids.any { it.policy?.releaseAll == true && !releaseConfirmed(it) }
+            // Right after "release everything": look every 3 s for the phone's "✓ open" (for 2 minutes, then calmer).
+            val sentAt = vm.releaseSent.value
+            val releasing = kids.any { k -> k.policy?.releaseAll == true && !releaseConfirmed(k) &&
+                System.currentTimeMillis() - (sentAt[k.id] ?: k.policy.version) < 120_000L }
             val waiting = kids.any { !arrived(it) }
             delay(if (releasing) 3_000 else if (waiting) 5_000 else 20_000)
         }
