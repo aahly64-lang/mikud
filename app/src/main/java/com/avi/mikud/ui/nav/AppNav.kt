@@ -69,13 +69,17 @@ object Routes {
 private data class Tab(val route: String, val label: Int, val icon: ImageVector)
 
 @Composable
-fun AppNav(onboardingDone: Boolean, startAction: String?, onActionHandled: () -> Unit) {
+fun AppNav(onboardingDone: Boolean, startAction: String?, onActionHandled: () -> Unit, parentPhone: Boolean = false) {
     val nav = rememberNavController()
     val tabs = listOf(
         Tab(Routes.HOME, R.string.tab_me, Icons.Default.Person),
         Tab(Routes.PARENT, R.string.tab_kids, Icons.Default.FamilyRestroom),
         Tab(Routes.MORE, R.string.tab_more, Icons.Default.MoreHoriz),
     )
+    // Chosen once: a role that changes while the app is open (e.g. creating the family) must not rebuild the graph.
+    val start = androidx.compose.runtime.remember(onboardingDone) {
+        if (!onboardingDone) Routes.ONBOARDING else if (parentPhone) Routes.PARENT else Routes.HOME
+    }
     val backStack by nav.currentBackStackEntryAsState()
     val current = backStack?.destination?.route
     val go: (String) -> Unit = { nav.navigate(it) }
@@ -111,7 +115,7 @@ fun AppNav(onboardingDone: Boolean, startAction: String?, onActionHandled: () ->
             }
         },
     ) { pad ->
-        NavHost(nav, startDestination = if (onboardingDone) Routes.HOME else Routes.ONBOARDING, modifier = Modifier.padding(bottom = pad.calculateBottomPadding())) {
+        NavHost(nav, startDestination = start, modifier = Modifier.padding(bottom = pad.calculateBottomPadding())) {
             composable(Routes.ONBOARDING) {
                 OnboardingScreen(onFinish = { role ->
                     // Parent → the Kids tab, then straight into creating the family. Child → straight into joining.
