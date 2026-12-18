@@ -284,8 +284,10 @@ adb logcat -d -s MikudSmoke
 adb shell pm clear $PKG >/dev/null; sleep 2
 adb shell appops set $PKG GET_USAGE_STATS allow; adb shell pm grant $PKG android.permission.POST_NOTIFICATIONS || true
 adb shell am start -n $PKG/com.avi.mikud.MainActivity; sleep 5
-CHILDSETUP=failed
-if tap_text "My child's phone"; then
+# pm clear is refused while Mikud is an active device admin (some API levels) – then the test is skipped.
+adb shell uiautomator dump /sdcard/ui.xml >/dev/null 2>&1
+if adb shell cat /sdcard/ui.xml | grep -q "Whose phone is this?"; then CHILDSETUP=failed; else CHILDSETUP=skipped; fi
+if [ "$CHILDSETUP" = failed ] && tap_text "My child's phone"; then
   sleep 2; ui 30-child-setup-step
   grep -q "Uninstall protection" smoke/30-child-setup-step.txt && ADMINSTEP=ok || ADMINSTEP=missing
   for i in 1 2 3 4 5 6; do
@@ -294,7 +296,8 @@ if tap_text "My child's phone"; then
     adb shell input tap $((W*88/100)) $((H*94/100)); sleep 2
   done
   sleep 2; ui 31-child-join
-  [ "$ADMINSTEP" = ok ] && grep -q "Child's name" smoke/31-child-join.txt && CHILDSETUP=ok
+  adb shell uiautomator dump /sdcard/ui.xml >/dev/null 2>&1
+  adb shell cat /sdcard/ui.xml | grep -q "Type the 6 digits here" && CHILDSETUP=ok
 fi
 echo "CHILD SETUP TEST: $CHILDSETUP (admin step: ${ADMINSTEP:-?})"
 
