@@ -16,6 +16,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.res.stringResource
@@ -60,6 +61,8 @@ object Routes {
     const val HELP = "help"
     const val APPS = "apps"
     const val TRUST = "trust"
+    const val TRUST_PATTERN = "trust?mode={mode}"
+    fun trust(mode: String) = "trust?mode=$mode"
     const val PARENT = "parent"
     const val ONBOARDING = "onboarding"
 }
@@ -67,13 +70,30 @@ object Routes {
 private data class Tab(val route: String, val label: Int, val icon: ImageVector)
 
 @Composable
-fun AppNav(onboardingDone: Boolean, startAction: String?, onActionHandled: () -> Unit) {
+fun AppNav(onboardingDone: Boolean, startAction: String?, onActionHandled: () -> Unit, parentPhone: Boolean = false) {
     val nav = rememberNavController()
     val tabs = listOf(
         Tab(Routes.HOME, R.string.tab_me, Icons.Default.Person),
         Tab(Routes.PARENT, R.string.tab_kids, Icons.Default.FamilyRestroom),
         Tab(Routes.MORE, R.string.tab_more, Icons.Default.MoreHoriz),
     )
+    // Chosen once: a role that changes while the app is open (e.g. creating the family) must not rebuild the graph.
+    // Set when first setup ends; the start screen then changes, and only after that we go on to the family screen
+    // (navigating before would be undone when the start screen changes).
+    var setupRole by androidx.compose.runtime.saveable.rememberSaveable { androidx.compose.runtime.mutableStateOf<String?>(null) }
+    val start = androidx.compose.runtime.remember(onboardingDone) {
+        if (!onboardingDone) Routes.ONBOARDING
+        else if (parentPhone || setupRole == com.avi.mikud.ui.screens.SetupRole.PARENT) Routes.PARENT else Routes.HOME
+    }
+    LaunchedEffect(onboardingDone, setupRole) {
+        val r = setupRole ?: return@LaunchedEffect
+        if (!onboardingDone) return@LaunchedEffect
+        // Clear the setup screen whatever the graph change kept, open the right tab,
+        // then parent → straight into creating the family, child → straight into joining.
+        nav.navigate(start) { popUpTo(nav.graph.id) { inclusive = true } }
+        if (r != com.avi.mikud.ui.screens.SetupRole.SELF) nav.navigate(Routes.trust(r))
+        setupRole = null
+    }
     val backStack by nav.currentBackStackEntryAsState()
     val current = backStack?.destination?.route
     val go: (String) -> Unit = { nav.navigate(it) }
@@ -109,8 +129,8 @@ fun AppNav(onboardingDone: Boolean, startAction: String?, onActionHandled: () ->
             }
         },
     ) { pad ->
-        NavHost(nav, startDestination = if (onboardingDone) Routes.HOME else Routes.ONBOARDING, modifier = Modifier.padding(bottom = pad.calculateBottomPadding())) {
-            composable(Routes.ONBOARDING) { OnboardingScreen(onFinish = { nav.navigate(Routes.HOME) { popUpTo(Routes.ONBOARDING) { inclusive = true } } }) }
+        NavHost(nav, startDestination = start, modifier = Modifier.padding(bottom = pad.calculateBottomPadding())) {
+            composable(Routes.ONBOARDING) { OnboardingScreen(onFinish = { role -> setupRole = role }) }
             composable(Routes.HOME) { com.avi.mikud.ui.screens.MeScreen(go) }
             composable(Routes.STATS) { StatsScreen() }
             composable(Routes.PARENT) { com.avi.mikud.ui.screens.ParentScreen(go) }
@@ -131,7 +151,9 @@ fun AppNav(onboardingDone: Boolean, startAction: String?, onActionHandled: () ->
             composable(Routes.BACKUP) { BackupScreen(back) }
             composable(Routes.HELP) { HelpScreen(back) }
             composable(Routes.APPS) { AppsScreen(back) }
-            composable(Routes.TRUST) { com.avi.mikud.ui.screens.FamilyScreen(back) }
+            composable(Routes.TRUST_PATTERN, arguments = listOf(navArgument("mode") { type = NavType.StringType; nullable = true; defaultValue = null })) { e ->
+                com.avi.mikud.ui.screens.FamilyScreen(back, initialMode = e.arguments?.getString("mode"))
+            }
         }
     }
 }

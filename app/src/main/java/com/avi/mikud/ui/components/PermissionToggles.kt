@@ -46,7 +46,7 @@ fun PermissionToggles(perms: PermissionChecker) {
                 else perms.open(st.perm, st.granted)
             }
         }
-        if (Build.VERSION.SDK_INT >= 33 && all.any { it.perm == Perm.ACCESSIBILITY && !it.granted }) {
+        if (perms.restrictedSettingsBlocked()) {
             Text(stringResource(R.string.ob_a11y_restricted_hint), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             OutlinedButton({ perms.open(Perm.ACCESSIBILITY, false) }) { Text(stringResource(R.string.ob_open_a11y)) }
             OutlinedButton({ perms.openAppDetails() }) { Text(stringResource(R.string.open_app_info)) }

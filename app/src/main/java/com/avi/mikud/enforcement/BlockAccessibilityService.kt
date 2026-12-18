@@ -139,7 +139,7 @@ class BlockAccessibilityService : AccessibilityService() {
                     if (!screenOn) {
                         screenOn = true; main.removeCallbacks(tick); main.postDelayed(tick, 1000)
                         // A lock the parent pressed while the screen was off applies as soon as the phone is used.
-                        if (rules.childMode()) scope.launch { parentControl.sync() }
+                        if (rules.childMode()) parentControl.syncSoon()
                     }
                 }
                 Intent.ACTION_POWER_CONNECTED -> scope.launch {
@@ -171,26 +171,8 @@ class BlockAccessibilityService : AccessibilityService() {
         ContextCompat.registerReceiver(this, packageReceiver, pf, ContextCompat.RECEIVER_NOT_EXPORTED)
         main.postDelayed(tick, TICK_MS)
         main.post(heartbeat)
-        // Parent mode (child phone): ask the server for the parent's rules about once a minute while the
-        // screen is on (every 15 s while a release request is open).
-        scope.launch {
-            var last = 0L
-            kotlinx.coroutines.delay(3_000)
-            while (true) {
-                if (rules.childMode()) {
-                    val open = family.hasOpenRequest()
-                    val now = SystemClock.elapsedRealtime()
-                    if (open || (screenOn && now - last >= 14_000) || now - last >= 15 * 60_000) {
-                        last = now
-                        when (parentControl.sync()) {
-                            "approved" -> notifier.post(com.avi.mikud.work.Notifier.CH_ALERTS, 21, getString(R.string.fam_approved_title), getString(R.string.fam_approved_body))
-                            "denied" -> notifier.post(com.avi.mikud.work.Notifier.CH_ALERTS, 21, getString(R.string.fam_denied_title), null)
-                        }
-                    }
-                }
-                kotlinx.coroutines.delay(15_000)
-            }
-        }
+        // Parent mode (child phone): the parent's rules are fetched by ParentControl's own loop (it runs even without this service).
+        parentControl.startLoop()
         notifier.cancelServiceWarning()
         // The user's own rules changed ("אני" tab): check the app on screen and the network filter at once.
         scope.launch {

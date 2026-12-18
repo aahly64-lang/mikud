@@ -56,7 +56,9 @@ class MainActivity : ComponentActivity() {
             val settings by vm.settings.collectAsStateWithLifecycle()
             val s = settings
             if (s != null) MikudTheme(theme = s.theme, dynamic = s.dynamicColor) {
-                AppNav(onboardingDone = s.onboardingDone, startAction = startAction, onActionHandled = { startAction = null })
+                AppNav(onboardingDone = s.onboardingDone, startAction = startAction, onActionHandled = { startAction = null },
+                    // A parent opens Mikud to look at the kids: start on that tab.
+                    parentPhone = s.familyRole == "parent")
             }
         }
     }

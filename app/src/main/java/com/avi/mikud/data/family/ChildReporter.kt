@@ -48,6 +48,8 @@ data class ChildReport(
     val at: Long = 0,
     /** Version of the parent's rules this phone is using (so the parent sees "✓ arrived"). */
     val pv: Long = 0,
+    /** Nothing at all limits this phone right now (the parent's "release everything" / open, or the family password). */
+    val op: Boolean = false,
     /** Last known location (when the parent asked for it): latitude, longitude, accuracy (m), when. */
     val lat: Double = 0.0,
     val lon: Double = 0.0,
@@ -104,6 +106,7 @@ class ChildReporter @Inject constructor(
             ver = BuildConfig.VERSION_NAME,
             pend = st.parent?.unapprovedApps.orEmpty().take(20).map { listOf(it, apps.label(it).take(24)) },
             pv = snap.parentPolicy?.version ?: 0,
+            op = snap.isOpen(now) || rules.engine.isOpen(st),
             lat = loc?.latitude ?: 0.0,
             lon = loc?.longitude ?: 0.0,
             acc = loc?.accuracy?.toInt() ?: 0,

@@ -143,7 +143,7 @@ class BlockingEngine {
      * or by the family / trusted password on this phone ([EngineState.open]).
      */
     fun isOpen(st: EngineState): Boolean =
-        st.open || st.parent?.let { p -> st.now >= p.policy.lockUntil && (st.now < p.policy.freeUntil || st.now < p.requestFreeUntil) } == true
+        st.open || st.parent?.let { p -> st.now >= p.policy.lockUntil && (p.policy.releaseAll || st.now < p.policy.freeUntil || st.now < p.requestFreeUntil) } == true
 
     // ---------------------------------------------------------------- apps
 

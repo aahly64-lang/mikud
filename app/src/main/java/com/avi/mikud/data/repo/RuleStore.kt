@@ -53,8 +53,10 @@ data class RulesSnapshot(
     fun isOpen(now: Long = System.currentTimeMillis()): Boolean {
         if (now < settings.protectionUnlockedUntil) return true // the password on this phone beats everything, even a lock
         if (!supervised || now < parentPolicy!!.lockUntil) return false // "locked" beats free time
-        return now < parentPolicy.freeUntil || now < settings.familyReleaseUntil
+        return parentPolicy.releaseAll || now < parentPolicy.freeUntil || now < settings.familyReleaseUntil
     }
+    /** The parent pressed "release everything" (and didn't lock since): even Mikud's own settings guard is off. */
+    fun releasedAll(now: Long = System.currentTimeMillis()) = supervised && parentPolicy!!.releaseAll && now >= parentPolicy.lockUntil
     /** Network filter / no internet wanted by the parent (child phone) or by the user (never while the phone is open). */
     val netFilterWanted get() = !isOpen() && ((supervised && (parentPolicy!!.netFilter || parentPolicy.internetOff)) || selfPolicy.netFilter || selfPolicy.internetOff)
     val internetOff get() = !isOpen() && ((supervised && parentPolicy!!.internetOff) || selfPolicy.internetOff)
@@ -189,7 +191,7 @@ class RuleStore @Inject constructor(
     /** Block protection is in force: on, something is blocking, and no trusted approval window is open. */
     fun protectionActive(now: Long = System.currentTimeMillis()): Boolean {
         val snap = snapshot.value
-        if (!snap.loaded || now < snap.settings.protectionUnlockedUntil) return false
+        if (!snap.loaded || now < snap.settings.protectionUnlockedUntil || snap.releasedAll(now)) return false
         // A supervised child's phone is always protected; only the parent (backup password / email code) opens it.
         if (snap.settings.familyRole == "child") return true
         if (snap.selfLocked(now)) return true

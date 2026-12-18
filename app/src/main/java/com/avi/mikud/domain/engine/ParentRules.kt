@@ -109,6 +109,7 @@ object ParentRules {
         val now = st.now
         return when {
             now < ps.policy.lockUntil -> "lock"
+            ps.policy.releaseAll -> "open"
             now < ps.freeUntil() -> "free"
             ps.shabbatUntil != null -> "shabbat"
             activeWindow(ps.policy.windows, now, st.calendar.zone) != null -> "window"

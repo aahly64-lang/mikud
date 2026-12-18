@@ -200,14 +200,17 @@ class FamilyRepository @Inject constructor(
      * Syncs with the server: backup password and the open request. An approval starts the free time once.
      * Returns the request status (or null without a request / when offline).
      */
-    suspend fun sync(): String? {
-        val c = child() ?: return null
+    suspend fun sync(): String? = syncFull().second
+
+    /** Like [sync]; first = the server answered. */
+    suspend fun syncFull(): Pair<Boolean, String?> {
+        val c = child() ?: return false to null
         val rid = store.getString("fam_req")
         val now = System.currentTimeMillis()
         val policy = store.parentPolicyNow()
         // The status goes up every few minutes (or right away when something changed), the app list a few times a day.
         val rep = runCatching { reporter.get().report() }.getOrNull()
-        val repKey = rep?.let { listOf(it.st, it.a11y, it.adm, it.vpn, it.vpnNeedsOk, it.pend.size, it.left / 5, it.pv, it.locNeedsOk, it.zin.sorted(), it.zev.lastOrNull()?.at, it.bgLocNeedsOk, "%.3f,%.3f".format(it.lat, it.lon)).joinToString() }
+        val repKey = rep?.let { listOf(it.st, it.a11y, it.adm, it.vpn, it.vpnNeedsOk, it.pend.size, it.left / 5, it.pv, it.op, it.locNeedsOk, it.zin.sorted(), it.zev.lastOrNull()?.at, it.bgLocNeedsOk, "%.3f,%.3f".format(it.lat, it.lon)).joinToString() }
         val lastRep = store.getString("fam_rep_at")?.toLongOrNull() ?: 0L
         val sendRep = rep != null && (now - lastRep > 5 * 60_000L || repKey != store.getString("fam_rep_key"))
         val appList = if (sendRep) runCatching { reporter.get().appList() }.getOrNull() else null
@@ -223,7 +226,7 @@ class FamilyRepository @Inject constructor(
         )
         if (!r.ok) {
             if (r.error == "auth") { saveChild(null); setRole(""); store.setParentPolicy(null); log("removed from family by parent") }
-            return null
+            return false to null
         }
         if (sendRep) { store.putString("fam_rep_at", now.toString()); store.putString("fam_rep_key", repKey) }
         if (sendApps) { store.putString("fam_apps_at", now.toString()); store.putString("fam_apps_hash", appsHash) }
@@ -240,7 +243,7 @@ class FamilyRepository @Inject constructor(
         }
         val backup = r.obj("backup")?.get("h")?.jsonPrimitive?.contentOrNull
         if (backup != c.backup || r.str("emailHint") != c.emailHint) saveChild(c.copy(backup = backup, emailHint = r.str("emailHint").orEmpty(), parentName = r.str("parentName") ?: c.parentName))
-        val req = r.obj("request") ?: return null
+        val req = r.obj("request") ?: return true to null
         val status = req.s("status")
         store.putString("fam_req_status", status)
         if (status == "approved" && rid != null) {
@@ -249,7 +252,7 @@ class FamilyRepository @Inject constructor(
             store.updateSettings { it.copy(familyReleaseUntil = System.currentTimeMillis() + minutes * 60_000L) }
             log("release approved ($minutes min)")
         } else if (status == "denied" || status == "expired") store.putString("fam_req", null)
-        return status
+        return true to status
     }
 
     suspend fun hasOpenRequest() = store.getString("fam_req") != null

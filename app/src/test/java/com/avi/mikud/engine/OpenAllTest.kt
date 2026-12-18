@@ -90,6 +90,14 @@ class OpenAllTest {
         assertAllOpen(state(everything.copy(freeUntil = ParentPolicy.FOREVER), everything.copy(lockUntil = ParentPolicy.FOREVER)), "parent open")
     }
 
+    @Test fun releaseAllOpensEverything() {
+        // The big button: releaseAll alone (even with no free-time date, e.g. a phone with a wrong clock) opens everything.
+        assertAllOpen(state(everything.copy(releaseAll = true), everything.copy(lockUntil = ParentPolicy.FOREVER)), "release all")
+        assertAllOpen(state(everything.copy(releaseAll = true, freeUntil = ParentPolicy.FOREVER), everything), "release all + open")
+        // Pressing "lock" afterwards (releaseAll cleared by the parent screen, but even if it weren't) locks again.
+        assertTrue(blockedCount(state(everything.copy(releaseAll = true, lockUntil = ParentPolicy.FOREVER), null, extras = false)) > 10)
+    }
+
     @Test fun approvedRequestOpensEverything() {
         assertAllOpen(state(everything, everything, requestFree = now + 60_000), "approved request")
     }

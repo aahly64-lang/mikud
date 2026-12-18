@@ -22,6 +22,7 @@ class DebugControlReceiver : BroadcastReceiver() {
     @Inject lateinit var family: com.avi.mikud.data.family.FamilyApi
     @Inject lateinit var store: com.avi.mikud.data.prefs.StateStore
     @Inject lateinit var zones: com.avi.mikud.enforcement.ZoneWatcher
+    @Inject lateinit var repo: com.avi.mikud.data.family.FamilyRepository
 
     override fun onReceive(context: Context, intent: Intent) {
         if (intent.hasExtra("clearQuick")) {
@@ -50,6 +51,45 @@ class DebugControlReceiver : BroadcastReceiver() {
                 store.setSelfPolicy(store.selfPolicyNow().copy(lockUntil = if (on) com.avi.mikud.domain.model.ParentPolicy.FOREVER else 0))
                 Log.i("MikudSmoke", "self lock: $on")
                 pending.finish()
+            }
+            return
+        }
+        if (intent.hasExtra("remote")) {
+            // The real thing, through the live family server: this phone is both the parent and the child of a
+            // throw-away test family. remote=setup|lock|release|status|cleanup. The child side is the app's own sync loop.
+            val what = intent.getStringExtra("remote")
+            val pending = goAsync()
+            CoroutineScope(Dispatchers.IO).launch {
+                try {
+                    val quiet = com.avi.mikud.domain.model.ParentPolicy(dailyReport = false, tamperAlerts = false, alertTimeUp = false, adultFilter = false)
+                    val kid = repo.child()?.deviceId
+                    when (what) {
+                        "setup" -> {
+                            val e1 = repo.createFamily("smoke e2e", "nobody@example.com", "smoke-pass")
+                            val code = repo.familyCode()?.first
+                            val e2 = if (code != null) repo.join(code, "smoke e2e kid") else "no_code"
+                            val id = repo.child()?.deviceId
+                            val e3 = if (id != null) repo.setPolicy(id, quiet) else "no_child"
+                            Log.i("MikudSmoke", "remote setup: ok=${e1 == null && e2 == null && e3 == null} create=$e1 join=$e2 policy=$e3")
+                        }
+                        "lock" -> Log.i("MikudSmoke", "remote lock sent: error=${repo.setPolicy(kid!!, quiet.copy(lockUntil = com.avi.mikud.domain.model.ParentPolicy.FOREVER))}")
+                        "release" -> Log.i("MikudSmoke", "remote release sent: error=${repo.setPolicy(kid!!, quiet.copy(releaseAll = true, freeUntil = com.avi.mikud.domain.model.ParentPolicy.FOREVER))}")
+                        "status" -> {
+                            // What the parent's screen sees: did the child's phone confirm "fully open"?
+                            val c = repo.overview()?.children?.firstOrNull { it.id == kid }
+                            val ok = c?.policy?.releaseAll == true && (c.report?.pv ?: 0) >= (c.policy?.version ?: Long.MAX_VALUE) && c.report?.op == true
+                            Log.i("MikudSmoke", "remote ack ${intent.getStringExtra("tag").orEmpty()}: $ok pv=${c?.report?.pv} v=${c?.policy?.version} op=${c?.report?.op} st=${c?.report?.st}")
+                        }
+                        "cleanup" -> {
+                            if (kid != null) repo.removeChild(kid)
+                            store.putSecret("fam_child", null); store.putSecret("fam_parent", null)
+                            store.updateSettings { it.copy(familyRole = "") }; store.setParentPolicy(null)
+                            Log.i("MikudSmoke", "remote cleanup done")
+                        }
+                    }
+                } catch (t: Throwable) {
+                    Log.e("MikudSmoke", "remote $what failed", t)
+                } finally { pending.finish() }
             }
             return
         }

@@ -91,12 +91,21 @@
     <string name="pc_still_limit">today\'s time is used up</string>
     <string name="pc_open_fully_hour">🔓 Open fully for an hour</string>
     <string name="pc_mode_title">%1$s\'s phone is…</string>
-    <string name="pc_mode_open">🟢 Open – nothing blocks</string>
+    <string name="pc_mode_open">🟢 Open – released from everything</string>
     <string name="pc_mode_normal">⚪ Normal – by the settings</string>
     <string name="pc_mode_lock">🔴 Locked</string>
-    <string name="pc_mode_open_hint">Nothing blocks at all – no rule, no Shabbat, no limit, no filter – until you press Normal or Locked.</string>
+    <string name="pc_mode_open_hint">Nothing blocks at all – no rule, no Shabbat, no limit, no filter, no settings lock – until you press Normal or Locked.</string>
     <string name="pc_mode_normal_hint">The settings below apply.</string>
     <string name="pc_mode_lock_hint">Only phone, messages and the apps you always allow work – until you press Open or Normal.</string>
     <string name="pc_state_open">🟢 Open – nothing blocks</string>
     <string name="fam_close_now">Close the phone again now</string>
+    <string name="ra_button">🔓 Release %1$s from everything</string>
+    <string name="ra_button_sub">Opens every block, limit, filter and lock Mikud has on that phone – all of it, no exceptions. Stays open until you choose \"Normal\" or \"Locked\".</string>
+    <string name="ra_sending">⏳ Sending to %1$s\'s phone… (usually a few seconds when it is on and online)</string>
+    <string name="ra_done">✅ %1$s\'s phone got it – it is fully open, nothing is blocked.</string>
+    <string name="ra_done_old">✅ %1$s\'s phone got the release.</string>
+    <string name="ra_late">⚠️ %1$s\'s phone hasn\'t got the release yet. It was last online: %2$s. It is probably off or offline – it will open by itself as soon as it connects. If it\'s needed now: the family password on that phone opens everything at once.</string>
+    <string name="ra_old_app">%1$s\'s phone has an old version of Mikud (%2$s). Update it so the release arrives within seconds.</string>
+    <string name="ra_back_normal">Back to the normal rules</string>
+    <string name="pc_state_released">🔓 Released from everything</string>
 </resources>

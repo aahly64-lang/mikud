@@ -92,6 +92,7 @@ class BlockActivity : ComponentActivity() {
     @Inject lateinit var events: EventDao
     @Inject lateinit var store: StateStore
     @Inject lateinit var rules: com.avi.mikud.data.repo.RuleStore
+    @Inject lateinit var parentControl: ParentControl
 
     private var data by mutableStateOf<BlockData?>(null)
     private var attempts by mutableIntStateOf(0)
@@ -182,6 +183,11 @@ class BlockActivity : ComponentActivity() {
         val pkg: String, val label: String, val kind: String, val reason: BlockReason, val profileName: String?,
         val until: Long?, val next: NextAction, val others: Int,
     )
+
+    // A child's phone: while this screen shows, ask the parent's server every few seconds, so "open" lands at once.
+    override fun onStart() { super.onStart(); if (rules.childMode()) { parentControl.fast(true); fastOn = true } }
+    override fun onStop() { if (fastOn) { parentControl.fast(false); fastOn = false }; super.onStop() }
+    private var fastOn = false
 
     override fun onResume() { super.onResume(); visible = true }
     override fun onPause() { super.onPause(); visible = false }
