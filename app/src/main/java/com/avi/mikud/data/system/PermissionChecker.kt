@@ -41,6 +41,21 @@ class PermissionChecker @Inject constructor(@ApplicationContext private val cont
         return enabled.split(':').any { ComponentName.unflattenFromString(it) == me }
     }
 
+    /**
+     * Android 13+ blocks Accessibility (and notification access) for apps installed from a file until the user
+     * picks "Allow restricted settings" in App info. True while that block is (probably) still on.
+     * Android 13/14 mark a blocked app with MODE_ERRORED; Android 15+ treats anything but MODE_ALLOWED as blocked
+     * for apps that didn't come from a store, and Mikud never does.
+     */
+    fun restrictedSettingsBlocked(): Boolean {
+        if (Build.VERSION.SDK_INT < 33 || accessibility()) return false
+        val ops = context.getSystemService(AppOpsManager::class.java) ?: return true
+        val mode = runCatching { ops.unsafeCheckOpNoThrow("android:access_restricted_settings", Process.myUid(), context.packageName) }
+            .getOrNull() ?: return true
+        return if (Build.VERSION.SDK_INT >= 35) mode != AppOpsManager.MODE_ALLOWED
+        else mode == AppOpsManager.MODE_ERRORED || mode == AppOpsManager.MODE_IGNORED
+    }
+
     fun notificationAccess(): Boolean {
         val enabled = Settings.Secure.getString(context.contentResolver, "enabled_notification_listeners") ?: return false
         val me = ComponentName(context, NotificationBlockerService::class.java)

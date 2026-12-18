@@ -8,6 +8,15 @@ adb shell appops set $PKG GET_USAGE_STATS allow
 adb shell pm grant $PKG android.permission.POST_NOTIFICATIONS || true
 adb logcat -c
 shot() { sleep "${2:-3}"; adb exec-out screencap -p > "smoke/$1.png"; }
+tap_text() {
+  for try in 1 2 3 4 5; do
+  adb shell uiautomator dump /sdcard/ui.xml >/dev/null 2>&1
+  B=$(adb shell cat /sdcard/ui.xml | grep -oE "text=\"$1\"[^>]*bounds=\"\[[0-9]+,[0-9]+\]\[[0-9]+,[0-9]+\]\"" | head -1 | grep -oE '\[[0-9]+,[0-9]+\]\[[0-9]+,[0-9]+\]' | sed -E 's/\[([0-9]+),([0-9]+)\]\[([0-9]+),([0-9]+)\]/\1 \2 \3 \4/')
+  if [ -n "$B" ]; then set -- $B; adb shell input tap $(( ($1+$3)/2 )) $(( ($2+$4)/2 )); return 0; fi
+  sleep 2
+  done
+  echo "tap_text: '$1' not found; on screen:"; adb shell cat /sdcard/ui.xml | grep -oE '(text|content-desc)="[^"]+"[^>]*bounds="[^"]+"' | head -30; return 1
+}
 
 # 1. First launch -> onboarding
 adb shell am start -n $PKG/com.avi.mikud.MainActivity
@@ -22,7 +31,17 @@ adb shell dumpsys accessibility | grep -i mikud | head -5 > smoke/a11y.txt
 # 3. Walk the onboarding with the Next button (taps the bottom-right area)
 W=$(adb shell wm size | grep -oE '[0-9]+x[0-9]+' | tail -1 | cut -dx -f1)
 H=$(adb shell wm size | grep -oE '[0-9]+x[0-9]+' | tail -1 | cut -dx -f2)
-for i in 1 2 3 4 5; do adb shell input tap $((W*88/100)) $((H*94/100)); sleep 2; done
+# New setup asks "whose phone is this?" first: pick self-control, then the remaining steps are skipped with "Later".
+adb shell uiautomator dump /sdcard/ui.xml >/dev/null 2>&1; echo "== SETUP ROLE SCREEN =="; adb shell cat /sdcard/ui.xml | grep -oE 'text="[^"]+"' | head -12
+tap_text "My phone – self-control" || tap_text "הטלפון שלי – לשליטה עצמית"
+sleep 2; shot 01b-setup-step 1
+adb shell uiautomator dump /sdcard/ui.xml >/dev/null 2>&1; echo "== SETUP STEP =="; adb shell cat /sdcard/ui.xml | grep -oE 'text="[^"]+"' | head -12
+for i in 1 2 3 4 5 6; do
+  adb shell uiautomator dump /sdcard/ui.xml >/dev/null 2>&1
+  adb shell cat /sdcard/ui.xml | grep -qE 'text="(Later|Next|Finish|אחר כך|הבא|סיום)"' || break
+  adb shell input tap $((W*88/100)) $((H*94/100)); sleep 2
+done
+echo "SETUP STEPS WALKED: $((i-1))"
 shot 02-after-onboarding 4
 adb shell uiautomator dump /sdcard/ui.xml >/dev/null 2>&1; adb shell cat /sdcard/ui.xml | grep -oE 'text="[^"]+"' | head -30
 
@@ -50,15 +69,6 @@ ui() { adb shell uiautomator dump /sdcard/ui.xml >/dev/null 2>&1; adb shell cat 
 ui 04-focus-ui
 
 # 6b. Trusted-person screen: More → Trusted person → both choices.
-tap_text() {
-  for try in 1 2 3 4 5; do
-  adb shell uiautomator dump /sdcard/ui.xml >/dev/null 2>&1
-  B=$(adb shell cat /sdcard/ui.xml | grep -oE "text=\"$1\"[^>]*bounds=\"\[[0-9]+,[0-9]+\]\[[0-9]+,[0-9]+\]\"" | head -1 | grep -oE '\[[0-9]+,[0-9]+\]\[[0-9]+,[0-9]+\]' | sed -E 's/\[([0-9]+),([0-9]+)\]\[([0-9]+),([0-9]+)\]/\1 \2 \3 \4/')
-  if [ -n "$B" ]; then set -- $B; adb shell input tap $(( ($1+$3)/2 )) $(( ($2+$4)/2 )); return 0; fi
-  sleep 2
-  done
-  echo "tap_text: '$1' not found; on screen:"; adb shell cat /sdcard/ui.xml | grep -oE '(text|content-desc)="[^"]+"[^>]*bounds="[^"]+"' | head -30; return 1
-}
 adb shell am start -n $PKG/com.avi.mikud.MainActivity -a com.avi.mikud.TRUST >/dev/null 2>&1; sleep 5
 TRUST=failed
 shot 04b-trust 1; ui 04b-trust-ui

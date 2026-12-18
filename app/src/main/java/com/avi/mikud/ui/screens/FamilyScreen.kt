@@ -197,12 +197,12 @@ private fun DigitsField(value: String, label: String, onChange: (String) -> Unit
 
 /** Parent mode: "I'm the parent" / "This is my child's phone". */
 @Composable
-fun FamilyScreen(onBack: () -> Unit, vm: FamilyViewModel = hiltViewModel()) {
+fun FamilyScreen(onBack: () -> Unit, initialMode: String? = null, vm: FamilyViewModel = hiltViewModel()) {
     LaunchedEffect(Unit) { vm.load() }
     val loaded by vm.loaded.collectAsStateWithLifecycle()
     val p by vm.parent.collectAsStateWithLifecycle()
     val c by vm.child.collectAsStateWithLifecycle()
-    var mode by rememberSaveable { mutableStateOf<String?>(null) }
+    var mode by rememberSaveable { mutableStateOf(initialMode) }
 
     Scaffold(topBar = { ScreenTopBar(stringResource(R.string.fam_title), onBack) }) { pad ->
         Column(Modifier.padding(pad).fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp),

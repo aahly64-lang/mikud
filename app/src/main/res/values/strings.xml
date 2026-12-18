@@ -420,7 +420,7 @@
     <string name="numbers">Numbers</string>
     <string name="ob_a11y_agree">I understand and agree</string>
     <string name="ob_a11y_body">To actually block apps (not just notify), Mikud needs the Accessibility service. Android uses it to tell Mikud which app is on screen, so Mikud can send you home and show the block screen.</string>
-    <string name="ob_a11y_data">What is read: the name of the app on screen; in supported browsers, the address bar; for the optional YouTube Shorts / Reels rules, whether that screen is open.\nWhat is NOT read or collected: what you type, passwords, messages, notification text. Nothing leaves your phone.</string>
+    <string name="ob_a11y_data">What is read: the name of the app on screen; in supported browsers, the address bar; for the optional YouTube Shorts / Reels rules, whether that screen is open.\nWhat is NOT read or collected: what you type, passwords, messages, notification text. On a child\'s phone only screen time, the app open now and the block status are sent to the parent.</string>
     <string name="ob_a11y_restricted_hint">Switch greyed out or \"App won\'t get access\"? Android protects apps installed from a file. Fix it once:\n1. Tap \"Open Accessibility settings\" above, try the switch once, then close the message.\n2. Tap \"Open app info\" below.\n3. Tap ⋮ (top corner) → \"Allow restricted settings\" and confirm.\n4. Come back and turn on the Accessibility service again.</string>
     <string name="ob_a11y_title">Real blocking</string>
     <string name="ob_battery_body">Recommended: let Mikud run without battery restrictions, so phone makers\' battery savers don\'t stop it.</string>
@@ -782,4 +782,39 @@
         <item>Changing the clock forward during Strict Mode or a quick block is detected and the end time is extended. After a reboot this check restarts.</item>
         <item>Location- and Wi-Fi-based profiles and approval by a trusted person over the network are not in this version.</item>
     </string-array>
+    <string name="su_step_of">Step %1$d of %2$d</string>
+    <string name="su_role_question">Whose phone is this?</string>
+    <string name="su_role_child">My child\'s phone</string>
+    <string name="su_role_child_sub">Blocks happen here. The parent controls it from their own phone.</string>
+    <string name="su_role_parent">My phone – I\'m the parent</string>
+    <string name="su_role_parent_sub">I\'ll control my child\'s phone from here. No special permissions needed here.</string>
+    <string name="su_role_self">My phone – self-control</string>
+    <string name="su_role_self_sub">Block apps for myself and limit screen time.</string>
+    <string name="su_role_later">You can change this later in More → Family.</string>
+    <string name="su_unlock_title">First: a one-time Android approval</string>
+    <string name="su_unlock_body">Mikud was installed from a file, not from Play, so Android blocks it until you approve once. It takes half a minute; everything after it is simple.</string>
+    <string name="su_unlock_1">Tap the button. On the screen that opens, tap Mikud\'s switch. A "Restricted setting" message appears – tap OK and come back here.</string>
+    <string name="su_unlock_1_btn">Open</string>
+    <string name="su_unlock_2">Tap the button. On App info, tap ⋮ (top corner), choose "Allow restricted settings" and confirm with your screen lock. Come back here.</string>
+    <string name="su_unlock_2_btn">Open app info</string>
+    <string name="su_unlock_why">Step 1 is needed: without it the ⋮ option doesn\'t appear. Once approved, this screen moves on by itself.</string>
+    <string name="su_a11y_title">Turn on blocking</string>
+    <string name="su_a11y_body">To block apps, Mikud needs one switch turned on in Accessibility settings.</string>
+    <string name="su_a11y_btn">Open and turn on Mikud</string>
+    <string name="su_a11y_how">On the screen that opens: turn on Mikud\'s switch, confirm, and press Back.</string>
+    <string name="su_a11y_grey">Switch greyed out? Tap here → ⋮ → "Allow restricted settings"</string>
+    <string name="su_usage_title">Screen time</string>
+    <string name="su_usage_body">So Mikud knows how long each app is used (for time limits and reports).</string>
+    <string name="su_usage_btn">Open and turn on Mikud</string>
+    <string name="su_usage_how">On the screen that opens: tap Mikud, turn on "Permit usage access" and press Back.</string>
+    <string name="su_bg_title">Keep Mikud running</string>
+    <string name="su_bg_body">Two taps, so the phone doesn\'t stop Mikud in the background and we can tell you about important things.</string>
+    <string name="su_bg_body_parent">That\'s all the parent\'s phone needs: notifications, so you know right away when your child asks for time or tries to get around a block.</string>
+    <string name="su_bg_notif">Notifications</string>
+    <string name="su_bg_battery">Run in background without battery limits</string>
+    <string name="su_admin_title">Uninstall protection</string>
+    <string name="su_admin_body">Without it your child can simply uninstall Mikud. Tap the button, then "Activate" on the screen that opens.</string>
+    <string name="su_done_mark">✓ Done</string>
+    <string name="su_later">Later</string>
+    <string name="su_finish">Finish</string>
 </resources>

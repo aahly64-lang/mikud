@@ -60,6 +60,8 @@ object Routes {
     const val HELP = "help"
     const val APPS = "apps"
     const val TRUST = "trust"
+    const val TRUST_PATTERN = "trust?mode={mode}"
+    fun trust(mode: String) = "trust?mode=$mode"
     const val PARENT = "parent"
     const val ONBOARDING = "onboarding"
 }
@@ -110,7 +112,14 @@ fun AppNav(onboardingDone: Boolean, startAction: String?, onActionHandled: () ->
         },
     ) { pad ->
         NavHost(nav, startDestination = if (onboardingDone) Routes.HOME else Routes.ONBOARDING, modifier = Modifier.padding(bottom = pad.calculateBottomPadding())) {
-            composable(Routes.ONBOARDING) { OnboardingScreen(onFinish = { nav.navigate(Routes.HOME) { popUpTo(Routes.ONBOARDING) { inclusive = true } } }) }
+            composable(Routes.ONBOARDING) {
+                OnboardingScreen(onFinish = { role ->
+                    // Parent → the Kids tab, then straight into creating the family. Child → straight into joining.
+                    val tab = if (role == com.avi.mikud.ui.screens.SetupRole.PARENT) Routes.PARENT else Routes.HOME
+                    nav.navigate(tab) { popUpTo(Routes.ONBOARDING) { inclusive = true } }
+                    if (role != com.avi.mikud.ui.screens.SetupRole.SELF) nav.navigate(Routes.trust(role))
+                })
+            }
             composable(Routes.HOME) { com.avi.mikud.ui.screens.MeScreen(go) }
             composable(Routes.STATS) { StatsScreen() }
             composable(Routes.PARENT) { com.avi.mikud.ui.screens.ParentScreen(go) }
@@ -131,7 +140,9 @@ fun AppNav(onboardingDone: Boolean, startAction: String?, onActionHandled: () ->
             composable(Routes.BACKUP) { BackupScreen(back) }
             composable(Routes.HELP) { HelpScreen(back) }
             composable(Routes.APPS) { AppsScreen(back) }
-            composable(Routes.TRUST) { com.avi.mikud.ui.screens.FamilyScreen(back) }
+            composable(Routes.TRUST_PATTERN, arguments = listOf(navArgument("mode") { type = NavType.StringType; nullable = true; defaultValue = null })) { e ->
+                com.avi.mikud.ui.screens.FamilyScreen(back, initialMode = e.arguments?.getString("mode"))
+            }
         }
     }
 }

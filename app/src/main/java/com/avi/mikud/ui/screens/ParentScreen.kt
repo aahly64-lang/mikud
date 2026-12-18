@@ -259,7 +259,7 @@ fun ParentScreen(go: (String) -> Unit, vm: ParentViewModel = hiltViewModel()) {
 private fun NotParent(isChild: Boolean, go: (String) -> Unit) {
     SectionCard(title = stringResource(if (isChild) R.string.pc_child_title else R.string.pc_intro_title)) {
         Text(stringResource(if (isChild) R.string.pc_child_body else R.string.pc_intro_body))
-        Button({ go(Routes.TRUST) }, Modifier.fillMaxWidth().padding(top = 10.dp)) {
+        Button({ go(if (isChild) Routes.TRUST else Routes.trust("parent")) }, Modifier.fillMaxWidth().padding(top = 10.dp)) {
             Text(stringResource(if (isChild) R.string.pc_child_open else R.string.pc_intro_start))
         }
     }
