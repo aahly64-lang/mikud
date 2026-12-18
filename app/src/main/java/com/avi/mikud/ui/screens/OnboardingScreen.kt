@@ -111,8 +111,10 @@ fun OnboardingScreen(onFinish: (String) -> Unit, vm: OnboardingViewModel = hiltV
             SetupRole.CHILD -> listOf(Step.UNLOCK, Step.A11Y, Step.USAGE, Step.BACKGROUND, Step.ADMIN)
             else -> listOf(Step.UNLOCK, Step.A11Y, Step.USAGE, Step.BACKGROUND)
         }
-        pathNames = (listOf(Step.ROLE) + wanted.filterNot { done(it) }).map { it.name }
-        next()
+        val list = listOf(Step.ROLE) + wanted.filterNot { done(it) }
+        pathNames = list.map { it.name }
+        // Not next(): it would still see the old one-step path in this composition and finish right away.
+        if (list.size > 1) stepIdx = 1 else vm.finish(r, onFinish)
     }
     // Back from Android's settings with the step done → go on by itself.
     LifecycleEventEffect(Lifecycle.Event.ON_RESUME) {
