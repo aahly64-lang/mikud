@@ -16,6 +16,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.res.stringResource
@@ -77,8 +78,21 @@ fun AppNav(onboardingDone: Boolean, startAction: String?, onActionHandled: () ->
         Tab(Routes.MORE, R.string.tab_more, Icons.Default.MoreHoriz),
     )
     // Chosen once: a role that changes while the app is open (e.g. creating the family) must not rebuild the graph.
+    // Set when first setup ends; the start screen then changes, and only after that we go on to the family screen
+    // (navigating before would be undone when the start screen changes).
+    var setupRole by androidx.compose.runtime.saveable.rememberSaveable { androidx.compose.runtime.mutableStateOf<String?>(null) }
     val start = androidx.compose.runtime.remember(onboardingDone) {
-        if (!onboardingDone) Routes.ONBOARDING else if (parentPhone) Routes.PARENT else Routes.HOME
+        if (!onboardingDone) Routes.ONBOARDING
+        else if (parentPhone || setupRole == com.avi.mikud.ui.screens.SetupRole.PARENT) Routes.PARENT else Routes.HOME
+    }
+    LaunchedEffect(onboardingDone, setupRole) {
+        val r = setupRole ?: return@LaunchedEffect
+        if (!onboardingDone) return@LaunchedEffect
+        // Clear the setup screen whatever the graph change kept, open the right tab,
+        // then parent → straight into creating the family, child → straight into joining.
+        nav.navigate(start) { popUpTo(nav.graph.id) { inclusive = true } }
+        if (r != com.avi.mikud.ui.screens.SetupRole.SELF) nav.navigate(Routes.trust(r))
+        setupRole = null
     }
     val backStack by nav.currentBackStackEntryAsState()
     val current = backStack?.destination?.route
@@ -116,14 +130,7 @@ fun AppNav(onboardingDone: Boolean, startAction: String?, onActionHandled: () ->
         },
     ) { pad ->
         NavHost(nav, startDestination = start, modifier = Modifier.padding(bottom = pad.calculateBottomPadding())) {
-            composable(Routes.ONBOARDING) {
-                OnboardingScreen(onFinish = { role ->
-                    // Parent → the Kids tab, then straight into creating the family. Child → straight into joining.
-                    val tab = if (role == com.avi.mikud.ui.screens.SetupRole.PARENT) Routes.PARENT else Routes.HOME
-                    nav.navigate(tab) { popUpTo(Routes.ONBOARDING) { inclusive = true } }
-                    if (role != com.avi.mikud.ui.screens.SetupRole.SELF) nav.navigate(Routes.trust(role))
-                })
-            }
+            composable(Routes.ONBOARDING) { OnboardingScreen(onFinish = { role -> setupRole = role }) }
             composable(Routes.HOME) { com.avi.mikud.ui.screens.MeScreen(go) }
             composable(Routes.STATS) { StatsScreen() }
             composable(Routes.PARENT) { com.avi.mikud.ui.screens.ParentScreen(go) }

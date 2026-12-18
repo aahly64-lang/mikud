@@ -797,7 +797,7 @@
     <string name="su_unlock_1_btn">Open</string>
     <string name="su_unlock_2">Tap the button. On App info, tap ⋮ (top corner), choose "Allow restricted settings" and confirm with your screen lock. Come back here.</string>
     <string name="su_unlock_2_btn">Open app info</string>
-    <string name="su_unlock_why">Step 1 is needed: without it the ⋮ option doesn\'t appear. Once approved, this screen moves on by itself.</string>
+    <string name="su_unlock_why">Step 1 is needed: without it the ⋮ option doesn\'t appear. If the switch simply turns on without a message, great – skip step 2. Once approved, this screen moves on by itself.</string>
     <string name="su_a11y_title">Turn on blocking</string>
     <string name="su_a11y_body">To block apps, Mikud needs one switch turned on in Accessibility settings.</string>
     <string name="su_a11y_btn">Open and turn on Mikud</string>

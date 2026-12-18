@@ -65,7 +65,16 @@ class OnboardingViewModel @Inject constructor(
     private val store: StateStore,
     private val apps: AppsRepository,
 ) : ViewModel() {
-    fun finish(role: String, done: (String) -> Unit) = viewModelScope.launch {
+    private var finishing = false
+    fun finish(role: String, done: (String) -> Unit) {
+        if (finishing) return
+        finishing = true
+        // Tell the navigation where to go first; the setting below then swaps the start screen.
+        done(role)
+        viewModelScope.launch { save() }
+    }
+
+    private suspend fun save() {
         apps.refresh()
         val essentials = apps.defaultEssentials()
         store.updateSettings { s ->
@@ -73,7 +82,6 @@ class OnboardingViewModel @Inject constructor(
                 essentialApps = if (s.essentialsInitialized) s.essentialApps else s.essentialApps + essentials,
                 essentialsInitialized = true)
         }
-        done(role)
     }
 }
 
@@ -103,7 +111,12 @@ fun OnboardingScreen(onFinish: (String) -> Unit, vm: OnboardingViewModel = hiltV
         Step.BACKGROUND -> vm.perms.postNotifications() && vm.perms.batteryUnrestricted()
         Step.ADMIN -> MikudDeviceAdmin.isActive(ctx)
     }
-    fun next() { if (stepIdx < path.size - 1) stepIdx++ else vm.finish(role ?: SetupRole.SELF, onFinish) }
+    // Moves to the next step that still needs doing (e.g. approving Android's block may already have let Accessibility on).
+    fun next() {
+        var i = stepIdx + 1
+        while (i < path.size && done(path[i])) i++
+        if (i < path.size) stepIdx = i else vm.finish(role ?: SetupRole.SELF, onFinish)
+    }
     fun choose(r: String) {
         role = r
         val wanted = when (r) {
