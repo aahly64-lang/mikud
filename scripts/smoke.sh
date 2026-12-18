@@ -280,6 +280,24 @@ echo "PARENT LOCK TEST: $PLOCK"
 echo "== a11y ==" ; cat smoke/a11y.txt
 adb logcat -d -s MikudSmoke
 
+# CHILD SETUP TEST: fresh start, "my child's phone" → remaining steps (uninstall protection at least) → join form.
+adb shell pm clear $PKG >/dev/null; sleep 2
+adb shell appops set $PKG GET_USAGE_STATS allow; adb shell pm grant $PKG android.permission.POST_NOTIFICATIONS || true
+adb shell am start -n $PKG/com.avi.mikud.MainActivity; sleep 5
+CHILDSETUP=failed
+if tap_text "My child's phone"; then
+  sleep 2; ui 30-child-setup-step
+  grep -q "Uninstall protection" smoke/30-child-setup-step.txt && ADMINSTEP=ok || ADMINSTEP=missing
+  for i in 1 2 3 4 5 6; do
+    adb shell uiautomator dump /sdcard/ui.xml >/dev/null 2>&1
+    adb shell cat /sdcard/ui.xml | grep -qE 'text="(Later|Next|Finish)"' || break
+    adb shell input tap $((W*88/100)) $((H*94/100)); sleep 2
+  done
+  sleep 2; ui 31-child-join
+  [ "$ADMINSTEP" = ok ] && grep -q "Child's name" smoke/31-child-join.txt && CHILDSETUP=ok
+fi
+echo "CHILD SETUP TEST: $CHILDSETUP (admin step: ${ADMINSTEP:-?})"
+
 adb shell dumpsys activity services $PKG | head -40 > smoke/services.txt
 adb logcat -d > smoke/logcat.txt
 # Only real app crashes: "FATAL EXCEPTION" lines (AndroidRuntime start/stop noise from adb shell tools is ignored).
@@ -299,4 +317,5 @@ if [ "$METAB" = failed ]; then echo "ME TAB FAILED"; exit 1; fi
 if [ "$ZONES" = failed ]; then echo "PLACES TEST FAILED"; exit 1; fi
 if [ "${SELF:-skipped}" = failed ]; then echo "SELF LOCK TEST FAILED"; exit 1; fi
 if [ "${RECENTS:-skipped}" = failed ]; then echo "RECENTS TEST FAILED"; exit 1; fi
+if [ "$CHILDSETUP" = failed ]; then echo "CHILD SETUP TEST FAILED"; exit 1; fi
 echo "no crashes"
